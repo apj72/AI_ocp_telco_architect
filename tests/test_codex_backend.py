@@ -144,6 +144,8 @@ def test_codex_websocket_logs_partner_topic(client, tmp_path, monkeypatch):
 
         async def communicate(self, data):
             assert "Original user message:" in data.decode()
+            if data.endswith(b"create a new topic called Operator pins"):
+                return b'{"type":"turn.failed"}', b""
             events = [
                 {"type": "thread.started", "thread_id": "only-this-session"},
                 {"type": "item.completed", "item": {
@@ -158,12 +160,16 @@ def test_codex_websocket_logs_partner_topic(client, tmp_path, monkeypatch):
     with client.websocket_connect(f"/ws/terminal/{partner['id']}?provider=codex") as ws:
         assert "Codex Telco Architect" in ws.receive_text()
         ws.send_bytes(b"create a new topic called Operator pins\r")
+        while "Codex request failed" not in ws.receive_text():
+            pass
+        ws.send_bytes(b"Try again\r")
         while "Recorded partner response" not in ws.receive_text():
             pass
 
     topics = app_module.db.list_topics(partner["id"])
     assert len(topics) == 1
     interactions = app_module.db.list_topic_interactions(topics[0]["id"])
-    assert len(interactions) == 1
-    assert interactions[0]["prompt"] == "create a new topic called Operator pins"
-    assert interactions[0]["response"] == "Recorded partner response"
+    assert {row["prompt"]: row["response"] for row in interactions} == {
+        "create a new topic called Operator pins": "[interrupted before response completed]",
+        "Try again": "Recorded partner response",
+    }

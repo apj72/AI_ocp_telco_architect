@@ -756,10 +756,25 @@ class Database:
             self._conn.execute("UPDATE topics SET updated_at=? WHERE id=?", (now, row["topic_id"]))
         self._conn.commit()
 
+    def finish_pending_topic_interactions(self, session_id: str, response: str,
+                                          *, end_session: bool = False) -> None:
+        now = _utc_now_iso()
+        self._conn.execute(
+            "UPDATE topic_interactions SET response=?, completed_at=? "
+            "WHERE session_id=? AND completed_at IS NULL",
+            (response, now, session_id),
+        )
+        if end_session:
+            self._conn.execute(
+                "UPDATE topic_sessions SET ended_at=? WHERE id=? AND ended_at IS NULL",
+                (now, session_id),
+            )
+        self._conn.commit()
+
     def get_latest_interaction(self, session_id: str) -> dict | None:
         r = self._conn.execute(
             "SELECT * FROM topic_interactions WHERE session_id=? "
-            "ORDER BY started_at DESC LIMIT 1",
+            "ORDER BY started_at DESC, rowid DESC LIMIT 1",
             (session_id,),
         ).fetchone()
         return dict(r) if r else None

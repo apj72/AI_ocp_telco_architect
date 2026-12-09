@@ -15,7 +15,8 @@ def backend_for(config: ArchitectConfig):
 async def architect_handler(websocket, cwd: str, provider: str | None = None,
                             model: str | None = None,
                             on_prompt: PromptHook | None = None,
-                            on_response: ResponseHook | None = None) -> None:
+                            on_response: ResponseHook | None = None,
+                            *, claude_session_id: str | None = None) -> None:
     try:
         config = ArchitectConfig.from_env(provider=provider, model=model)
     except ValueError as exc:
@@ -29,7 +30,14 @@ async def architect_handler(websocket, cwd: str, provider: str | None = None,
         )
         await websocket.close(code=1011)
         return
-    await backend_for(config).serve(
+    backend = backend_for(config)
+    if isinstance(backend, ClaudeBackend):
+        await backend.serve(
+            websocket, cwd, config.model,
+            on_prompt=on_prompt, on_response=on_response, session_id=claude_session_id,
+        )
+        return
+    await backend.serve(
         websocket, cwd, config.model,
         on_prompt=on_prompt,
         on_response=on_response,

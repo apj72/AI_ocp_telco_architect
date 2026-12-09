@@ -37,6 +37,8 @@ _BACKUP_DIR = _DATA / "backups"
 app = FastAPI(title="AI OCP Telco Architect", version="0.1.0")
 templates = Jinja2Templates(directory=str(_TEMPLATES))
 db = Database(_DATA / "partners.db")
+_INTERRUPTED_TURN = "[interrupted before response completed]"
+_SESSION_CLOSED = "[session ended before response completed]"
 
 _SECRET = os.environ.get("AI_ARCHITECT_SECRET", "")
 _AUTH_EXEMPT = {"/login", "/health"}
@@ -245,13 +247,18 @@ async def terminal_ws(websocket: WebSocket, pid: str):
         await websocket.close(code=1011)
         return
 
-    # Claude Code supplies complete, structured prompt/response lifecycle
-    # events through the generated .claude/settings.json hooks. Do not create a
-    # duplicate terminal-derived session for it.
+    # Give Claude and its hooks the same session ID so disconnect can close the
+    # audit even when terminating the CLI prevents its SessionEnd hook.
     if architect_config.provider == "claude":
-        await terminal_handler(
-            websocket, cwd=str(skill_dir), provider=provider, model=model,
-        )
+        claude_session_id = str(uuid.uuid4())
+        session = db.create_topic_session(pid, claude_session_id)
+        try:
+            await terminal_handler(
+                websocket, cwd=str(skill_dir), provider=provider, model=model,
+                claude_session_id=claude_session_id,
+            )
+        finally:
+            _end_topic_session(session["id"])
         return
 
     session = db.create_topic_session(pid, f"architect-{uuid.uuid4().hex}")
@@ -259,6 +266,9 @@ async def terminal_ws(websocket: WebSocket, pid: str):
 
     async def route_prompt_for_session(prompt: str) -> str:
         nonlocal pending_interaction_id, session
+        if pending_interaction_id:
+            db.complete_topic_interaction(pending_interaction_id, _INTERRUPTED_TURN)
+            pending_interaction_id = None
         session = db.get_topic_session_by_claude_id(session["claude_session_id"]) or session
         route = route_prompt(db, pid, session, prompt)
         if route["decision"] == "confirm":
@@ -299,9 +309,11 @@ async def terminal_ws(websocket: WebSocket, pid: str):
             on_response=complete_response,
         )
     finally:
-        if pending_interaction_id:
-            db.complete_topic_interaction(pending_interaction_id, "[session ended before response completed]")
-        db.update_topic_session(session["id"], ended_at=_utc_now_iso())
+        _end_topic_session(session["id"])
+
+
+def _end_topic_session(session_id: str) -> None:
+    db.finish_pending_topic_interactions(session_id, _SESSION_CLOSED, end_session=True)
 
 
 @app.delete("/api/partners/{pid}")
@@ -1299,6 +1311,7 @@ async def hook_prompt_submit(request: Request) -> JSONResponse:
             return JSONResponse({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit"}})
 
         session = db.create_topic_session(partner["id"], session_id)
+        db.finish_pending_topic_interactions(session["id"], _INTERRUPTED_TURN)
         route = route_prompt(db, partner["id"], session, prompt)
 
         if route["decision"] == "confirm":
@@ -1388,7 +1401,7 @@ async def hook_session_end(request: Request) -> JSONResponse:
             return JSONResponse({})
         session = db.get_topic_session_by_claude_id(session_id)
         if session:
-            db.update_topic_session(session["id"], ended_at=_utc_now_iso())
+            _end_topic_session(session["id"])
     except Exception:
         _hook_log.exception("session-end hook error")
     return JSONResponse({})

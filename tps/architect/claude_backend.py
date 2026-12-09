@@ -19,7 +19,8 @@ class ClaudeBackend:
 
     async def serve(self, websocket, cwd: str, model: str,
                     on_prompt: PromptHook | None = None,
-                    on_response: ResponseHook | None = None) -> None:
+                    on_response: ResponseHook | None = None,
+                    *, session_id: str | None = None) -> None:
         command = shutil.which(os.environ.get("CLAUDE_COMMAND", "claude"))
         if not command:
             await websocket.send_text("Claude CLI not found in PATH.\r\n")
@@ -29,6 +30,8 @@ class ClaudeBackend:
         master_fd, slave_fd = pty.openpty()
         fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
         args = [command]
+        if session_id:
+            args += ["--session-id", session_id]
         if model:
             args += ["--model", model]
         proc = subprocess.Popen(
