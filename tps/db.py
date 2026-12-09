@@ -16,7 +16,7 @@ def _uuid() -> str:
 
 
 def _fernet():
-    key = os.environ.get("TPS_MASTER_KEY", "")
+    key = os.environ.get("AI_ARCHITECT_MASTER_KEY", "")
     if not key:
         return None
     from cryptography.fernet import Fernet

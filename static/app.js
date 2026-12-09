@@ -1554,7 +1554,7 @@ async function loadArchitectProviders() {
       option.title = provider.reason;
       select.appendChild(option);
     }
-    const preferred = data.default_provider || "openai";
+    const preferred = data.default_provider || "codex";
     if (Array.from(select.options).some(o => o.value === preferred && !o.disabled)) {
       select.value = preferred;
     } else {
@@ -1603,7 +1603,7 @@ async function startTerminal() {
   _term.focus();
 
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const provider = document.getElementById("architect-provider")?.value || "openai";
+  const provider = document.getElementById("architect-provider")?.value || "codex";
   const model = document.getElementById("architect-model")?.value.trim() || "";
   const params = new URLSearchParams({ provider });
   if (model) params.set("model", model);
@@ -1644,6 +1644,8 @@ async function startTerminal() {
 
   document.getElementById("architect-start-btn").hidden = true;
   document.getElementById("architect-stop-btn").hidden = false;
+  document.getElementById("architect-provider").disabled = true;
+  document.getElementById("architect-model").disabled = true;
   _startTopicPolling();
 }
 
@@ -1681,6 +1683,8 @@ function stopTerminal() {
   document.getElementById("terminal-container").innerHTML = "";
   document.getElementById("architect-start-btn").hidden = false;
   document.getElementById("architect-stop-btn").hidden = true;
+  document.getElementById("architect-provider").disabled = false;
+  document.getElementById("architect-model").disabled = false;
 }
 
 async function sendToArchitect(prompt) {

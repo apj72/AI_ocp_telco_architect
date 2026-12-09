@@ -1,5 +1,17 @@
 # Selectable AI implementation plan
 
+## Current provider choice
+
+The intended primary choices are **Codex CLI** and **Claude Code**. Codex is now
+the default (`AI_PROVIDER=codex`) and uses `codex exec --json` with explicit
+thread resumption, topic/audit callbacks, a read-only sandbox, a five-minute
+timeout, and process cancellation on disconnect. Claude retains its PTY and
+lifecycle hooks. The previous Responses API adapter remains labelled
+`OpenAI API (legacy)`. Provider/model controls and the provider catalog endpoint
+are implemented. Mocked Codex coverage is present; live provider validation
+and the full HTML user-guide refresh remain outstanding. Older phase notes
+below describe the previous OpenAI/Claude migration scope.
+
 ## Objective
 
 Make the Telco Architect provider-neutral so a user can select Claude or

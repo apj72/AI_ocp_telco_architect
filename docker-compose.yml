@@ -1,15 +1,16 @@
+name: ai-ocp-telco-architect
 services:
-  tps:
+  architect:
     build: .
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8871:8000"
     volumes:
-      - tps_data:/data
+      - architect_data:/data
     environment:
-      TPS_WORKSPACE: /data
-      # TPS_SECRET: changeme
-      # TPS_MASTER_KEY: (generate with: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+      AI_ARCHITECT_WORKSPACE: /data
+      # AI_ARCHITECT_SECRET: changeme
+      # AI_ARCHITECT_MASTER_KEY: (generate with: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
     restart: unless-stopped
 
 volumes:
-  tps_data:
+  architect_data:

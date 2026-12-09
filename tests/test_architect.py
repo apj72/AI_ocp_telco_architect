@@ -6,11 +6,11 @@ from tps.architect.claude_backend import ClaudeBackend
 from tps.architect.openai_backend import OpenAIBackend
 
 
-def test_provider_config_defaults_to_openai(monkeypatch):
+def test_provider_config_defaults_to_codex(monkeypatch):
     monkeypatch.delenv("AI_PROVIDER", raising=False)
-    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+    monkeypatch.setenv("CODEX_MODEL", "test-model")
     config = ArchitectConfig.from_env()
-    assert config.provider == "openai"
+    assert config.provider == "codex"
     assert config.model == "test-model"
 
 
@@ -34,5 +34,5 @@ def test_openai_backend_selected():
 def test_provider_catalog_does_not_expose_credentials(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "secret-test-value")
     rows = provider_catalog()
-    assert {row["id"] for row in rows} == {"openai", "claude"}
+    assert {row["id"] for row in rows} == {"codex", "openai", "claude"}
     assert all("secret-test-value" not in str(row) for row in rows)

@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROOT=$(pwd)
 
 DB="$ROOT/data/partners.db"
-WORKSPACE="${TPS_WORKSPACE:-$HOME/tps-workspace}"
+WORKSPACE="${AI_ARCHITECT_WORKSPACE:-$ROOT/work/workspace}"
 DEST="${1:-$ROOT/data/backups}"
 mkdir -p "$DEST"
 

@@ -1,0 +1,19 @@
+[Unit]
+Description=AI OCP Telco Architect
+After=network.target
+
+[Service]
+Type=simple
+User=ai-architect
+Group=ai-architect
+WorkingDirectory=/opt/ai-ocp-telco-architect
+ExecStart=/opt/ai-ocp-telco-architect/.venv/bin/python -m uvicorn tps.app:app --host 127.0.0.1 --port 8871
+Environment=AI_ARCHITECT_PORT=8871
+EnvironmentFile=/etc/ai-ocp-telco-architect.env
+Restart=on-failure
+RestartSec=5
+# ponytail: bare minimum hardening; add PrivateTmp=yes etc if threat model requires
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -31,14 +31,14 @@ _DATA = _ROOT / "data"
 _TEMPLATES = _ROOT / "templates"
 _STATIC = _ROOT / "static"
 _DEFAULT_OUTPUT = _ROOT / "output"
-_WORKSPACE = Path(os.environ.get("TPS_WORKSPACE", Path.home() / "tps-workspace"))
+_WORKSPACE = Path(os.environ.get("AI_ARCHITECT_WORKSPACE", _ROOT / "work" / "workspace"))
 _BACKUP_DIR = _DATA / "backups"
 
-app = FastAPI(title="Telco Partner Skills", version="0.1.0")
+app = FastAPI(title="AI OCP Telco Architect", version="0.1.0")
 templates = Jinja2Templates(directory=str(_TEMPLATES))
 db = Database(_DATA / "partners.db")
 
-_SECRET = os.environ.get("TPS_SECRET", "")
+_SECRET = os.environ.get("AI_ARCHITECT_SECRET", "")
 _AUTH_EXEMPT = {"/login", "/health"}
 
 
@@ -132,7 +132,7 @@ def health() -> dict:
 @app.get("/api/architect/providers")
 def architect_providers() -> JSONResponse:
     return JSONResponse({
-        "default_provider": os.environ.get("AI_PROVIDER", "openai"),
+        "default_provider": os.environ.get("AI_PROVIDER", "codex"),
         "providers": provider_catalog(),
     })
 

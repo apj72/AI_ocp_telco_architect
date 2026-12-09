@@ -5,7 +5,7 @@ from tps.db import Database
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("TPS_SECRET", "")
+    monkeypatch.setenv("AI_ARCHITECT_SECRET", "")
     import tps.app as app_module
     db = Database(tmp_path / "partners.db")
     monkeypatch.setattr(app_module, "db", db)
@@ -24,7 +24,7 @@ def test_health(client):
 def test_architect_provider_catalog(client):
     r = client.get("/api/architect/providers")
     assert r.status_code == 200
-    assert {p["id"] for p in r.json()["providers"]} == {"openai", "claude"}
+    assert {p["id"] for p in r.json()["providers"]} == {"codex", "openai", "claude"}
 
 
 def test_create_partner(client):
@@ -116,7 +116,7 @@ def test_add_ticket(client):
 
 
 def test_login_redirect_when_secret_set(tmp_path, monkeypatch):
-    monkeypatch.setenv("TPS_SECRET", "hunter2")
+    monkeypatch.setenv("AI_ARCHITECT_SECRET", "hunter2")
     import importlib, tps.app as app_module
     importlib.reload(app_module)
     db = Database(tmp_path / "partners.db")
@@ -129,7 +129,7 @@ def test_login_redirect_when_secret_set(tmp_path, monkeypatch):
 
 
 def test_login_sets_cookie(tmp_path, monkeypatch):
-    monkeypatch.setenv("TPS_SECRET", "hunter2")
+    monkeypatch.setenv("AI_ARCHITECT_SECRET", "hunter2")
     import importlib, tps.app as app_module
     importlib.reload(app_module)
     db = Database(tmp_path / "partners.db")

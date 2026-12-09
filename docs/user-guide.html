@@ -102,7 +102,7 @@ footer { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85
 <body>
 
 <div class="hero">
-  <h1>Telco Partner Skills Framework</h1>
+  <h1>AI OCP Telco Architect Framework</h1>
   <p>User Guide &mdash; v1.0</p>
 </div>
 
@@ -148,7 +148,7 @@ footer { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85
 <!-- ============================================================ -->
 <h2 id="overview">1. Overview</h2>
 
-<p>The Telco Partner Skills (TPS) Framework is a web application for building partner-specific OpenShift Telco RDS knowledge bases. It aggregates data from Jira, SharePoint, and direct entry, then generates tailored <a href="https://developers.openai.com/api/docs/guides/tools">OpenAI Architect</a> skills that give the AI full partner context.</p>
+<p>The AI OCP Telco Architect (TPS) Framework is a web application for building partner-specific OpenShift Telco RDS knowledge bases. It aggregates data from Jira, SharePoint, and direct entry, then generates tailored <a href="https://developers.openai.com/api/docs/guides/tools">OpenAI Architect</a> skills that give the AI full partner context.</p>
 
 <p>Each partner gets an isolated knowledge base covering support exception (ECOPS) tickets, deviation domains, release mappings, operator version pins, curated knowledge entries, learned documents, and research topics. When you generate a skill, all of this is packaged into a OpenAI Architect skill directory that the embedded Architect terminal &mdash; or any OpenAI Architect session &mdash; can use.</p>
 
@@ -211,18 +211,18 @@ cd tps_framework
 pip install -r requirements.txt
 ./scripts/start.sh</code></pre>
 
-<p>Open <code>http://localhost:8771</code> in your browser.</p>
+<p>Open <code>http://localhost:8871</code> in your browser.</p>
 
 <h3>Environment Variables</h3>
 
 <table>
   <thead><tr><th>Variable</th><th>Purpose</th><th>Default</th></tr></thead>
   <tbody>
-    <tr><td><code>TPS_SECRET</code></td><td>Password for web UI access</td><td><em>none (no auth)</em></td></tr>
-    <tr><td><code>TPS_MASTER_KEY</code></td><td>Fernet key for encrypting credentials at rest</td><td><em>none (plaintext)</em></td></tr>
-    <tr><td><code>TPS_HOST</code></td><td>Bind address</td><td><code>127.0.0.1</code></td></tr>
-    <tr><td><code>TPS_PORT</code></td><td>Listen port</td><td><code>8771</code></td></tr>
-    <tr><td><code>TPS_WORKSPACE</code></td><td>Working directory for topics and research</td><td><code>~/tps-workspace</code></td></tr>
+    <tr><td><code>AI_ARCHITECT_SECRET</code></td><td>Password for web UI access</td><td><em>none (no auth)</em></td></tr>
+    <tr><td><code>AI_ARCHITECT_MASTER_KEY</code></td><td>Fernet key for encrypting credentials at rest</td><td><em>none (plaintext)</em></td></tr>
+    <tr><td><code>AI_ARCHITECT_HOST</code></td><td>Bind address</td><td><code>127.0.0.1</code></td></tr>
+    <tr><td><code>AI_ARCHITECT_PORT</code></td><td>Listen port</td><td><code>8871</code></td></tr>
+    <tr><td><code>AI_ARCHITECT_WORKSPACE</code></td><td>Working directory for topics and research</td><td><code>work/workspace</code></td></tr>
   </tbody>
 </table>
 
@@ -260,7 +260,7 @@ flowchart LR
 <div class="step">
   <div class="step-num">1</div>
   <div class="step-body">
-    <p><strong>Open the Dashboard</strong> &mdash; navigate to <code>http://localhost:8771</code>. You'll see the Partners page. If this is a fresh install, there are no partners yet.</p>
+    <p><strong>Open the Dashboard</strong> &mdash; navigate to <code>http://localhost:8871</code>. You'll see the Partners page. If this is a fresh install, there are no partners yet.</p>
   </div>
 </div>
 
@@ -312,7 +312,7 @@ flowchart LR
 </div>
 
 <div class="tip">
-  <strong>Where are my credentials?</strong> In <strong>MCP mode</strong>, TPS stores <em>no</em> Jira credentials &mdash; you authenticate via OAuth to the Atlassian MCP server, and OpenAI Architect caches the tokens per-user (in the macOS Keychain, item <code>OpenAI Architect-credentials</code>). In <strong>API Key mode</strong>, the API token is stored in the TPS database, encrypted with <code>TPS_MASTER_KEY</code> when set.
+  <strong>Where are my credentials?</strong> In <strong>MCP mode</strong>, TPS stores <em>no</em> Jira credentials &mdash; you authenticate via OAuth to the Atlassian MCP server, and OpenAI Architect caches the tokens per-user (in the macOS Keychain, item <code>OpenAI Architect-credentials</code>). In <strong>API Key mode</strong>, the API token is stored in the TPS database, encrypted with <code>AI_ARCHITECT_MASTER_KEY</code> when set.
 </div>
 
 <!-- 3.2.1 Connect the Atlassian MCP server -->
@@ -724,7 +724,7 @@ stateDiagram-v2
 <h3>What Gets Backed Up</h3>
 <ul>
   <li><strong>Database</strong> &mdash; all partners, tickets, domains, releases, knowledge entries, topics, notes, and configuration</li>
-  <li><strong>Workspace</strong> &mdash; the full <code>~/tps-workspace</code> tree including research results, working files, and interaction logs</li>
+  <li><strong>Workspace</strong> &mdash; the full <code>work/workspace</code> tree including research results, working files, and interaction logs</li>
 </ul>
 <p>Both are bundled into a single <code>.zip</code> file.</p>
 
@@ -784,7 +784,7 @@ stateDiagram-v2
 <p>All backups are stored in <code>data/backups/</code> within the project directory. To download a backup, open Settings and click the filename link in the backup list.</p>
 
 <div class="tip">
-  <strong>Tip:</strong> If restoring on a different machine, you will need the same <code>TPS_MASTER_KEY</code> to decrypt Jira tokens and auth source credentials stored in the database.
+  <strong>Tip:</strong> If restoring on a different machine, you will need the same <code>AI_ARCHITECT_MASTER_KEY</code> to decrypt Jira tokens and auth source credentials stored in the database.
 </div>
 
 <!-- ============================================================ -->
@@ -796,7 +796,7 @@ stateDiagram-v2
 <p>TPS binds to <code>127.0.0.1</code> (localhost only) by default. No authentication is required for local development &mdash; the app is only accessible from your machine.</p>
 
 <h3>Password Protection</h3>
-<pre><code>export TPS_SECRET=your-password-here
+<pre><code>export AI_ARCHITECT_SECRET=your-password-here
 ./scripts/start.sh</code></pre>
 <p>All routes redirect to <code>/login</code> until authenticated. The WebSocket terminal returns 403 for unauthenticated requests.</p>
 
@@ -804,7 +804,7 @@ stateDiagram-v2
 <pre><code># Generate a Fernet key (one-time)
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
-export TPS_MASTER_KEY=&lt;key from above&gt;</code></pre>
+export AI_ARCHITECT_MASTER_KEY=&lt;key from above&gt;</code></pre>
 <p>Jira API tokens and auth source credentials are encrypted with the Fernet key before storage in SQLite. Existing plaintext rows are encrypted on next save.</p>
 
 <h3>Security Headers</h3>
@@ -839,7 +839,7 @@ export TPS_MASTER_KEY=&lt;key from above&gt;</code></pre>
 <p>Each deployment is single-user. No data sharing between partners or users. Credentials and commercially sensitive information stay local to the machine.</p>
 
 <div class="warn">
-  <strong>Important:</strong> Before exposing TPS on a network, always configure both <code>TPS_SECRET</code> and <code>TPS_MASTER_KEY</code>.
+  <strong>Important:</strong> Before exposing TPS on a network, always configure both <code>AI_ARCHITECT_SECRET</code> and <code>AI_ARCHITECT_MASTER_KEY</code>.
 </div>
 
 <!-- ============================================================ -->
@@ -853,11 +853,11 @@ export TPS_MASTER_KEY=&lt;key from above&gt;</code></pre>
 
 <h3>Docker / Podman</h3>
 <pre><code>docker-compose up -d</code></pre>
-<p>The container runs as a non-root user (<code>tps</code>), exposes port 8000, and persists data to a <code>/data</code> volume. Set <code>TPS_SECRET</code> and <code>TPS_MASTER_KEY</code> via environment variables in your compose file or <code>.env</code>.</p>
+<p>The container runs as a non-root user (<code>tps</code>), exposes port 8000, and persists data to a <code>/data</code> volume. Set <code>AI_ARCHITECT_SECRET</code> and <code>AI_ARCHITECT_MASTER_KEY</code> via environment variables in your compose file or <code>.env</code>.</p>
 
 <h3>Systemd</h3>
-<p>A service unit is provided at <code>scripts/tps.service</code>:</p>
-<pre><code>sudo cp scripts/tps.service /etc/systemd/system/
+<p>A service unit is provided at <code>scripts/ai-ocp-telco-architect.service</code>:</p>
+<pre><code>sudo cp scripts/ai-ocp-telco-architect.service /etc/systemd/system/
 # Edit the service file to set paths and environment variables
 sudo systemctl enable --now tps</code></pre>
 
@@ -891,7 +891,7 @@ sudo systemctl enable --now tps</code></pre>
     </tr>
     <tr>
       <td>Port already in use</td>
-      <td>Set a different port: <code>TPS_PORT=9000 ./scripts/start.sh</code>. Or stop the existing instance: <code>./scripts/stop.sh</code>.</td>
+      <td>Set a different port: <code>AI_ARCHITECT_PORT=9000 ./scripts/start.sh</code>. Or stop the existing instance: <code>./scripts/stop.sh</code>.</td>
     </tr>
     <tr>
       <td>Document learning is slow</td>
@@ -899,11 +899,11 @@ sudo systemctl enable --now tps</code></pre>
     </tr>
     <tr>
       <td>Login page appears unexpectedly</td>
-      <td><code>TPS_SECRET</code> is set. Either enter the password or unset the variable for local development.</td>
+      <td><code>AI_ARCHITECT_SECRET</code> is set. Either enter the password or unset the variable for local development.</td>
     </tr>
     <tr>
       <td>Encryption errors after restart</td>
-      <td>The <code>TPS_MASTER_KEY</code> must be the same key used when credentials were encrypted. If lost, delete and re-enter Jira tokens and auth sources.</td>
+      <td>The <code>AI_ARCHITECT_MASTER_KEY</code> must be the same key used when credentials were encrypted. If lost, delete and re-enter Jira tokens and auth sources.</td>
     </tr>
   </tbody>
 </table>

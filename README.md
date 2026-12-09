@@ -1,10 +1,16 @@
-# Telco Partner Skills (TPS) Framework
+# AI OCP Telco Architect
 
-A web application for building and managing partner-specific OpenShift Telco RDS knowledge bases. TPS aggregates partner data from Jira, SharePoint, and direct entry into structured knowledge bases, then loads that context into an OpenAI Responses API Architect session.
+This is a separate project from the installed TPS Architect. Its default URL is
+`http://localhost:8871`. It uses this checkout's `data/`, `output/`, and
+`work/workspace/` directories, plus `AI_ARCHITECT_*` settings. It does not use
+the TPS service on port 8771 or its home-directory workspace. Generated context
+from older versions must be regenerated to update callback URLs and paths.
+
+A web application for building and managing partner-specific OpenShift Telco RDS knowledge bases. TPS aggregates partner data from Jira, SharePoint, and direct entry into structured knowledge bases, then loads that context into a Codex or Claude Code Architect session.
 
 The problem: partner-specific RDS knowledge — support exceptions, operator version pins, architecture decisions, configuration constraints — is scattered across Jira tickets, SharePoint documents, and tribal knowledge. There's no structured way to give an AI assistant the full picture when reviewing partner manifests or assessing deviations.
 
-TPS solves this by providing a per-partner knowledge base with an embedded OpenAI Architect console. Each partner gets isolated data (tickets, domains, releases, operators, knowledge entries, learned documents, research topics), and the framework generates a portable context directory that loads all of it into the model session.
+TPS solves this by providing a per-partner knowledge base with an embedded Architect console. Each partner gets isolated data (tickets, domains, releases, operators, knowledge entries, learned documents, research topics), and the framework generates a portable context directory that loads all of it into the model session.
 
 > **[Read the User Guide](docs/user-guide.html)** — step-by-step walkthrough with architecture diagrams covering setup, features, security, and deployment.
 
@@ -15,43 +21,79 @@ TPS solves this by providing a per-partner knowledge base with an embedded OpenA
 - **Knowledge Base** — curated facts (architecture, configuration, limitations, validated findings, non-negotiables) from documents, research, or direct entry
 - **Document Learning** — connect SharePoint sites or web pages, browse folder structures, extract content into the knowledge base
 - **Research Topics** — track ongoing research with notes, linked sources, and conversation logs that persist across sessions
-- **Context Generation** — produce a complete OpenAI Architect context directory with all partner knowledge embedded
-- **Architect Console** — embedded OpenAI Responses API session on each partner page, running with full partner context
+- **Context Generation** — produce a portable Architect context directory with all partner knowledge embedded
+- **Architect Console** — selectable Codex or Claude Code session on each partner page, running with full partner context
 - **Release & Operator Tracking** — map partner releases to OCP versions with GA/EOL dates; pin operator versions per release
 
 ## Quick Start
 
-**Prerequisites:** Python 3.10+ and an OpenAI API key in `OPENAI_API_KEY`.
+**Prerequisites:** Python 3.10+ and an installed, authenticated Codex CLI or Claude Code CLI. Log in using `codex login` or `claude` before starting TPS.
 
 ```bash
 git clone <repo-url>
 cd tps_framework
 pip install -r requirements.txt
 ./scripts/start.sh
-# Open http://localhost:8771
+# Open http://localhost:8871
 ```
 
 ```bash
 # Custom port
-TPS_PORT=9000 ./scripts/start.sh
+AI_ARCHITECT_PORT=9000 ./scripts/start.sh
 
 # Stop
 ./scripts/stop.sh
 ```
 
+## Running Tests
+
+```bash
+bash scripts/test.sh -q
+# Run just the provider configuration tests:
+bash scripts/test.sh tests/test_architect.py -q
+```
+
+The runner creates `.venv` and installs `requirements-test.txt`, sharing core
+dependency versions with the app. It does not require API keys, Claude CLI,
+browser downloads, or the optional document extraction packages. The first run
+requires access to PyPI. Once dependencies are installed, run tests directly with
+`.venv/bin/python -m pytest -q`.
+
+These tests do not validate live conversations with either provider.
+
 ## Setup Guide
 
-1. **Start the app** — run `./scripts/start.sh` and open `http://localhost:8771`
+1. **Start the app** — run `./scripts/start.sh` and open `http://localhost:8871`
 2. **Create a partner** — click the gear icon, enter the partner name
 3. **Configure Jira** — on the partner page, open Jira Settings. Choose MCP mode (uses atlassian-rovo MCP server, no token needed) or API Key mode (Jira URL + email + API token). Set the ECOPS project key and version prefix
 4. **Import tickets** — click "Import from Jira" to pull support exception tickets. Assign domains and releases as they come in
 5. **Add knowledge** — enter facts directly, or connect document sources (SharePoint/web) and use the Review Queue to learn documents
-6. **Generate context** — click "Generate Skill" to produce an OpenAI Architect context directory under `output/`
-7. **Configure context** — the embedded Architect loads the generated directory automatically:
-   ```bash
-   export OPENAI_TPS_CONTEXT=/path/to/output/<partner>-rds-expert
-   ```
-8. **Use the Architect terminal** — the embedded terminal on each partner page loads the generated skill automatically. The Architect can create research topics, log conversations, and update the knowledge base as it works
+6. **Generate context** — click "Generate Skill" to produce a partner context directory under `output/`
+7. **Choose Codex or Claude Code** — select the provider and optional model on the partner page, then click Start Session. Generated partner context loads automatically.
+8. **Switch providers** — end the current session, select the other provider, and start a new session. Prior research stays in the partner knowledge base; provider conversation state is separate.
+
+Codex is the application default. To start with Claude Code instead:
+
+```bash
+AI_PROVIDER=claude ./scripts/start.sh
+```
+
+Optional settings are `CODEX_COMMAND` (default `codex`), `CODEX_MODEL`,
+`CLAUDE_COMMAND` (default `claude`), and `CLAUDE_MODEL`. A blank model uses
+that CLI's configured default. Each CLI uses the login of the user running TPS.
+Availability in the selector checks for the executable; it does not verify login.
+
+Codex uses `codex exec --json` and resumes the specific thread for subsequent
+prompts within a browser session. It runs in a read-only sandbox, returns completed
+responses, and uses the app's topic routing and audit callbacks. Requests time out
+after five minutes; ending the session cancels the running process. Claude Code
+uses its interactive terminal and generated lifecycle hooks. CLI tools and MCP
+access depend on each provider's local configuration. See the
+[official Codex non-interactive documentation](https://learn.chatgpt.com/docs/non-interactive-mode).
+
+The previous Responses API backend remains available as **OpenAI API (legacy)**
+with `AI_PROVIDER=openai`, `OPENAI_API_KEY`, and optional `OPENAI_MODEL`.
+It is separate from Codex CLI.
 
 ## Backup & Restore
 
@@ -73,9 +115,9 @@ Backups are stored in `data/backups/` and validated with SQLite `PRAGMA integrit
 ./scripts/backup.sh /mnt/nas/tps     # Custom destination
 ```
 
-Both methods bundle the database and full workspace (`~/tps-workspace`) into a single zip, using SQLite's online backup API for a consistent copy without stopping the server.
+Both methods bundle the database and full workspace (`work/workspace`) into a single zip, using SQLite's online backup API for a consistent copy without stopping the server.
 
-> **Note:** If restoring on a different machine, the same `TPS_MASTER_KEY` is required to decrypt stored Jira tokens and auth credentials.
+> **Note:** If restoring on a different machine, the same `AI_ARCHITECT_MASTER_KEY` is required to decrypt stored Jira tokens and auth credentials.
 
 ## Security
 
@@ -86,7 +128,7 @@ TPS binds to `127.0.0.1` (localhost only) by default. No authentication is requi
 ### Password Protection
 
 ```bash
-export TPS_SECRET=your-password-here
+export AI_ARCHITECT_SECRET=your-password-here
 ./scripts/start.sh
 ```
 
@@ -98,7 +140,7 @@ All routes redirect to `/login` until authenticated. The WebSocket terminal retu
 # Generate a Fernet key (one-time, save it somewhere safe)
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
-export TPS_MASTER_KEY=<key from above>
+export AI_ARCHITECT_MASTER_KEY=<key from above>
 ```
 
 Jira API tokens and auth source credentials are encrypted with the Fernet key before being stored in SQLite. Existing plaintext rows are encrypted on next save. Without the key, credentials are stored in plaintext.
@@ -147,25 +189,25 @@ Each deployment is single-user. No data sharing between partners or users. The S
 docker-compose up -d
 ```
 
-The container runs as a non-root user (`tps`), exposes port 8000, and persists data to a `/data` volume. Set `TPS_SECRET` and `TPS_MASTER_KEY` via environment variables.
+The container runs as a non-root user (`tps`), exposes port 8000, and persists data to a `/data` volume. Set `AI_ARCHITECT_SECRET` and `AI_ARCHITECT_MASTER_KEY` via environment variables.
 
 ### Systemd
 
-A service unit is provided at `scripts/tps.service`. Copy to `/etc/systemd/system/`, adjust paths, and enable:
+A service unit is provided at `scripts/ai-ocp-telco-architect.service`. Copy to `/etc/systemd/system/`, adjust paths, and enable:
 
 ```bash
-sudo systemctl enable --now tps
+sudo systemctl enable --now ai-ocp-telco-architect
 ```
 
 ## Environment Variables
 
 | Variable | Purpose | Default |
 |----------|---------|---------|
-| `TPS_SECRET` | Password for web UI access | _(none — no auth)_ |
-| `TPS_MASTER_KEY` | Fernet key for encrypting credentials at rest | _(none — plaintext)_ |
-| `TPS_HOST` | Bind address | `127.0.0.1` |
-| `TPS_PORT` | Listen port | `8771` |
-| `TPS_WORKSPACE` | Working directory for topics and research | `~/tps-workspace` |
+| `AI_ARCHITECT_SECRET` | Password for web UI access | _(none — no auth)_ |
+| `AI_ARCHITECT_MASTER_KEY` | Fernet key for encrypting credentials at rest | _(none — plaintext)_ |
+| `AI_ARCHITECT_HOST` | Bind address | `127.0.0.1` |
+| `AI_ARCHITECT_PORT` | Listen port | `8871` |
+| `AI_ARCHITECT_WORKSPACE` | Working directory for topics and research | `work/workspace` |
 
 ## Project Structure
 

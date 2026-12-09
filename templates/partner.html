@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}{{ partner.name }} — Telco Partner Skills{% endblock %}
+{% block title %}{{ partner.name }} — AI OCP Telco Architect{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
 <script src="/static/vendor/xterm/xterm.js"></script>
@@ -55,8 +55,9 @@
       <div>
         <label class="muted" for="architect-provider" style="font-size:0.75rem">AI provider</label>
         <select id="architect-provider" class="select small" title="Select the AI provider for this session">
-          <option value="openai">OpenAI</option>
-          <option value="claude">Claude</option>
+          <option value="codex">Codex</option>
+          <option value="claude">Claude Code</option>
+          <option value="openai">OpenAI API (legacy)</option>
         </select>
         <input id="architect-model" class="input small" style="width:9rem" placeholder="Model (optional)" title="Optional provider model override">
         <button id="architect-start-btn" class="btn primary" onclick="startTerminal()">Start Session</button>

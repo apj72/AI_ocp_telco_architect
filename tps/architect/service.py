@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from tps.architect.claude_backend import ClaudeBackend
+from tps.architect.codex_backend import CodexBackend
 from tps.architect.config import ArchitectConfig
 from tps.architect.openai_backend import OpenAIBackend
 from tps.architect.base import PromptHook, ResponseHook
 
 
 def backend_for(config: ArchitectConfig):
-    return OpenAIBackend() if config.provider == "openai" else ClaudeBackend()
+    return {"codex": CodexBackend, "claude": ClaudeBackend,
+            "openai": OpenAIBackend}[config.provider]()
 
 
 async def architect_handler(websocket, cwd: str, provider: str | None = None,

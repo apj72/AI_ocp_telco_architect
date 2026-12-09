@@ -1,7 +1,7 @@
 """docshots scenarios for TPS user guide screenshots."""
 
 config = {
-    "base_url": "http://127.0.0.1:8771",
+    "base_url": "http://127.0.0.1:8871",
     "output_dir": "docs/screenshots",
     "viewport": [1280, 800],
     "default_wait": "body",

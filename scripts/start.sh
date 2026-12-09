@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROOT=$(pwd)
 
-PORT="${TPS_PORT:-8771}"
-HOST="${TPS_HOST:-127.0.0.1}"
-PIDFILE="$ROOT/work/tps.pid"
-LOGFILE="$ROOT/work/tps_http.log"
+PORT="${AI_ARCHITECT_PORT:-8871}"
+HOST="${AI_ARCHITECT_HOST:-127.0.0.1}"
+PIDFILE="$ROOT/work/architect.pid"
+LOGFILE="$ROOT/work/architect_http.log"
 
 mkdir -p "$ROOT/work" "$ROOT/data" "$ROOT/output"
 
@@ -28,7 +28,11 @@ fi
 source "$ROOT/.venv/bin/activate"
 pip install -q --disable-pip-version-check -r "$ROOT/requirements.txt"
 
-AI_PROVIDER="${AI_PROVIDER:-openai}"
+AI_PROVIDER="${AI_PROVIDER:-codex}"
+if [[ "$AI_PROVIDER" == "codex" ]] && ! command -v "${CODEX_COMMAND:-codex}" >/dev/null 2>&1; then
+  echo "error: ${CODEX_COMMAND:-codex} is not in PATH for AI_PROVIDER=codex." >&2
+  exit 1
+fi
 if [[ "$AI_PROVIDER" == "openai" && -z "${OPENAI_API_KEY:-}" ]]; then
   echo "error: OPENAI_API_KEY is not set for AI_PROVIDER=openai." >&2
   exit 1
@@ -39,6 +43,6 @@ if [[ "$AI_PROVIDER" == "claude" ]] && ! command -v "${CLAUDE_COMMAND:-claude}" 
 fi
 
 echo "Starting on http://$HOST:$PORT ..."
-nohup uvicorn tps.app:app --host "$HOST" --port "$PORT" >> "$LOGFILE" 2>&1 &
+nohup "$ROOT/.venv/bin/python" -m uvicorn tps.app:app --host "$HOST" --port "$PORT" >> "$LOGFILE" 2>&1 &
 echo $! > "$PIDFILE"
 echo "PID $(cat "$PIDFILE") — log: $LOGFILE"

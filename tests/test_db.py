@@ -63,7 +63,7 @@ def test_enc_dec_without_key():
 def test_enc_dec_with_key(monkeypatch):
     from cryptography.fernet import Fernet
     key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TPS_MASTER_KEY", key)
+    monkeypatch.setenv("AI_ARCHITECT_MASTER_KEY", key)
     enc = _enc("mysecret")
     assert enc != "mysecret"
     assert _dec(enc) == "mysecret"
@@ -72,7 +72,7 @@ def test_enc_dec_with_key(monkeypatch):
 def test_dec_plaintext_fallback_with_key(monkeypatch):
     from cryptography.fernet import Fernet
     key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TPS_MASTER_KEY", key)
+    monkeypatch.setenv("AI_ARCHITECT_MASTER_KEY", key)
     # existing plaintext rows should be returned as-is
     assert _dec("plaintext-token") == "plaintext-token"
 
@@ -80,7 +80,7 @@ def test_dec_plaintext_fallback_with_key(monkeypatch):
 def test_jira_token_encrypted_at_rest(monkeypatch, tmp_path):
     from cryptography.fernet import Fernet
     key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TPS_MASTER_KEY", key)
+    monkeypatch.setenv("AI_ARCHITECT_MASTER_KEY", key)
     db = Database(tmp_path / "enc.db")
     p = db.create_partner("TestCo", "testco")
     db.set_jira_config(p["id"], "https://jira.example.com", "u@e.com",
@@ -232,7 +232,7 @@ def test_data_last_modified_after_ticket(db, partner):
 def test_auth_source_encrypted(monkeypatch, tmp_path):
     from cryptography.fernet import Fernet
     key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TPS_MASTER_KEY", key)
+    monkeypatch.setenv("AI_ARCHITECT_MASTER_KEY", key)
     db = Database(tmp_path / "enc.db")
     p = db.create_partner("TestCo", "testco")
     db.create_auth_source(p["id"], "sharepoint.com", auth_value="my-cookie-value")

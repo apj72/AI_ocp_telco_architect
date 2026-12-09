@@ -28,9 +28,11 @@ def domain(db, partner):
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("TPS_SECRET", "")  # disable auth in tests
+    monkeypatch.setenv("AI_ARCHITECT_SECRET", "")  # disable auth in tests
     monkeypatch.setattr("tps.app._DATA", tmp_path)
-    monkeypatch.setattr("tps.app._OUTPUT", tmp_path / "output")
+    monkeypatch.setattr("tps.app._DEFAULT_OUTPUT", tmp_path / "output")
+    monkeypatch.setattr("tps.app._WORKSPACE", tmp_path / "workspace")
+    monkeypatch.setattr("tps.app._SECRET", "")
     monkeypatch.setattr("tps.app.db", Database(tmp_path / "partners.db"))
     from tps.app import app
     return TestClient(app)

@@ -71,9 +71,24 @@ def test_render_support_exceptions_no_tickets():
 
 
 def test_generate_skill_includes_claude_lifecycle_hooks(db, partner, tmp_path, monkeypatch):
-    monkeypatch.setenv("TPS_PORT", "9123")
+    monkeypatch.setenv("AI_ARCHITECT_PORT", "9123")
     out_dir = generate_skill(db, partner["id"], output_dir=tmp_path)
+    assert (out_dir / "CLAUDE.md").read_text() == (out_dir / "OPENAI.md").read_text()
     settings = json.loads((out_dir / ".claude" / "settings.json").read_text())
     hooks = settings["hooks"]
     assert set(hooks) == {"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}
     assert "localhost:9123/hooks/session-start" in str(hooks["SessionStart"])
+
+
+def test_generated_context_ignores_installed_tps_settings(db, partner, tmp_path, monkeypatch):
+    monkeypatch.delenv("AI_ARCHITECT_PORT", raising=False)
+    monkeypatch.delenv("AI_ARCHITECT_WORKSPACE", raising=False)
+    monkeypatch.setenv("TPS_PORT", "8771")
+    monkeypatch.setenv("TPS_WORKSPACE", "/installed-tps-workspace")
+    out_dir = generate_skill(db, partner["id"], output_dir=tmp_path)
+    settings = (out_dir / ".claude" / "settings.json").read_text()
+    context = (out_dir / "SKILL.md").read_text()
+    assert "localhost:8871/hooks/" in settings
+    assert "localhost:8771" not in settings
+    assert "/installed-tps-workspace" not in context
+    assert "work/workspace/topics/TOPIC_ID" in context

@@ -1,0 +1,3 @@
+# Core application dependencies; document extraction and browser automation are optional here.
+-r requirements-core.txt
+pytest==9.1.1

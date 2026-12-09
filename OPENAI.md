@@ -1,6 +1,8 @@
-# OpenAI Telco Architect project context
+# Telco Architect project context
 
-This repository is the OpenAI-based version of the Telco Partner Skills
-application. Use `DESIGN.md` for the provider migration boundary. The embedded
-Architect uses the OpenAI Responses API through `tps/terminal.py`; it does not
-launch a provider CLI or expose a local shell.
+The embedded Architect offers Codex CLI (default) and Claude Code through
+`tps/architect/`. Codex uses JSON exec/resume with application topic/audit
+callbacks; Claude uses a PTY and generated lifecycle hooks. The older OpenAI
+Responses API adapter remains as a legacy option. Run `./scripts/test.sh -q`
+for tests. See README.md for current setup; DESIGN.md records the older API
+migration and is historical.

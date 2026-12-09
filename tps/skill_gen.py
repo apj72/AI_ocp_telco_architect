@@ -48,7 +48,8 @@ def generate_skill(db: Database, partner_id: str,
         "name": name,
         "description": "",
         "partner_id": partner_id,
-        "port": int(os.environ.get("TPS_PORT", "8771")),
+        "port": int(os.environ.get("AI_ARCHITECT_PORT", "8871")),
+        "workspace": str(Path(os.environ.get("AI_ARCHITECT_WORKSPACE", _ROOT / "work" / "workspace")).resolve()),
         "ticket_count": len(tickets),
         "release_count": len(releases),
         "domain_count": len(domains),
@@ -95,6 +96,8 @@ def generate_skill(db: Database, partner_id: str,
         openai_md = openai_md.lstrip("\n")
     openai_md = openai_md.replace(f"~/.claude/skills/{slug}-rds-expert/", "./")
     (out_dir / "OPENAI.md").write_text(openai_md)
+    # Claude Code automatically reads CLAUDE.md from its working directory.
+    (out_dir / "CLAUDE.md").write_text(openai_md)
 
     # Claude Code emits structured lifecycle events. These hooks are generated
     # only as a Claude adapter artifact; OpenAI uses the Architect service

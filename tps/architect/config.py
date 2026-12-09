@@ -5,7 +5,7 @@ import shutil
 from dataclasses import dataclass
 
 
-SUPPORTED_PROVIDERS = ("openai", "claude")
+SUPPORTED_PROVIDERS = ("codex", "claude", "openai")
 
 
 @dataclass(frozen=True)
@@ -16,18 +16,21 @@ class ArchitectConfig:
     claude_model: str
     claude_command: str
     max_output_tokens: int
+    codex_model: str = ""
 
     @classmethod
     def from_env(cls, provider: str | None = None,
                  model: str | None = None) -> "ArchitectConfig":
-        selected = (provider or os.environ.get("AI_PROVIDER", "openai")).strip().lower()
+        selected = (provider or os.environ.get("AI_PROVIDER", "codex")).strip().lower()
         if selected not in SUPPORTED_PROVIDERS:
             raise ValueError(
                 f"Unsupported AI provider '{selected}'. Choose: {', '.join(SUPPORTED_PROVIDERS)}"
             )
         openai_model = os.environ.get("OPENAI_MODEL", "gpt-5.5")
         claude_model = os.environ.get("CLAUDE_MODEL", "")
-        selected_model = model or (openai_model if selected == "openai" else claude_model)
+        codex_model = os.environ.get("CODEX_MODEL", "")
+        selected_model = model or {"openai": openai_model, "claude": claude_model,
+                                   "codex": codex_model}[selected]
         return cls(
             provider=selected,
             model=selected_model,
@@ -35,6 +38,7 @@ class ArchitectConfig:
             claude_model=claude_model,
             claude_command=os.environ.get("CLAUDE_COMMAND", "claude"),
             max_output_tokens=int(os.environ.get("OPENAI_MAX_OUTPUT_TOKENS", "1800")),
+            codex_model=codex_model,
         )
 
     def availability(self) -> tuple[bool, str]:
@@ -42,9 +46,11 @@ class ArchitectConfig:
             if os.environ.get("OPENAI_API_KEY"):
                 return True, "OPENAI_API_KEY configured"
             return False, "OPENAI_API_KEY is not configured"
-        if shutil.which(self.claude_command):
-            return True, f"{self.claude_command} found in PATH"
-        return False, f"{self.claude_command} not found in PATH"
+        command = (os.environ.get("CODEX_COMMAND", "codex") if self.provider == "codex"
+                   else self.claude_command)
+        if shutil.which(command):
+            return True, f"{command} found in PATH (CLI login required)"
+        return False, f"{command} not found in PATH"
 
 
 def provider_catalog() -> list[dict]:
@@ -55,7 +61,8 @@ def provider_catalog() -> list[dict]:
         available, reason = config.availability()
         rows.append({
             "id": provider,
-            "label": "OpenAI" if provider == "openai" else "Claude",
+            "label": {"codex": "Codex", "claude": "Claude Code",
+                      "openai": "OpenAI API (legacy)"}[provider],
             "available": available,
             "reason": reason,
             "default_model": config.model,
