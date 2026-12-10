@@ -7,6 +7,24 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+_LEARNED_DOCS_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS learned_docs (
+        id TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+        doc_source_id TEXT REFERENCES doc_sources(id) ON DELETE SET NULL,
+        url TEXT NOT NULL,
+        name TEXT NOT NULL,
+        folder_path TEXT NOT NULL DEFAULT '',
+        content_extract TEXT NOT NULL DEFAULT '',
+        file_size INTEGER NOT NULL DEFAULT 0,
+        learned_at TEXT NOT NULL,
+        processing_status TEXT NOT NULL DEFAULT 'backlog',
+        modified_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (partner_id, url)
+    )
+"""
+
+
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -202,17 +220,6 @@ class Database:
                 url TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS learned_docs (
-                id TEXT PRIMARY KEY,
-                partner_id TEXT NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
-                doc_source_id TEXT REFERENCES doc_sources(id) ON DELETE SET NULL,
-                url TEXT NOT NULL UNIQUE,
-                name TEXT NOT NULL,
-                folder_path TEXT NOT NULL DEFAULT '',
-                content_extract TEXT NOT NULL DEFAULT '',
-                file_size INTEGER NOT NULL DEFAULT 0,
-                learned_at TEXT NOT NULL
-            );
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -238,6 +245,7 @@ class Database:
                 completed_at TEXT
             );
         """)
+        self._conn.execute(_LEARNED_DOCS_SCHEMA)
         _migrate_cols = [
             ("partner_jira_config", "jira_mode", "TEXT NOT NULL DEFAULT 'mcp'"),
             ("partner_jira_config", "cloud_id", "TEXT NOT NULL DEFAULT ''"),
@@ -259,6 +267,7 @@ class Database:
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typedef}")
             except Exception:
                 pass
+        self._migrate_learned_doc_urls()
         # Migrate ECOPS resolution proxies to actual meanings (Jira limitation workaround)
         _resolution_map = {
             "Done-Errata": "Support Exception",
@@ -304,6 +313,26 @@ class Database:
         except Exception:
             pass
         self._conn.commit()
+
+    def _migrate_learned_doc_urls(self) -> None:
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            global_url_index = self._conn.execute(
+                "SELECT 1 FROM pragma_index_list('learned_docs') AS i "
+                "JOIN pragma_index_info(i.name) AS c WHERE i.[unique] "
+                "GROUP BY i.name HAVING COUNT(*)=1 AND MAX(c.name)='url'"
+            ).fetchone()
+            if not global_url_index:
+                return
+            self._conn.execute("ALTER TABLE learned_docs RENAME TO learned_docs_legacy")
+            self._conn.execute(_LEARNED_DOCS_SCHEMA)
+            self._conn.execute(
+                "INSERT INTO learned_docs (id, partner_id, doc_source_id, url, name, folder_path, "
+                "content_extract, file_size, learned_at, processing_status, modified_at) "
+                "SELECT id, partner_id, doc_source_id, url, name, folder_path, content_extract, "
+                "file_size, learned_at, processing_status, modified_at FROM learned_docs_legacy"
+            )
+            self._conn.execute("DROP TABLE learned_docs_legacy")
 
     # -- app settings --
 
@@ -1060,26 +1089,34 @@ class Database:
                                      url: str, name: str, folder_path: str = "",
                                      content_extract: str = "", file_size: int = 0,
                                      modified_at: str = "") -> dict:
-        now = _utc_now_iso()
-        existing = self._conn.execute("SELECT id FROM learned_docs WHERE url=?", (url,)).fetchone()
-        if existing:
-            self._conn.execute(
-                "UPDATE learned_docs SET name=?, folder_path=?, content_extract=?, "
-                "file_size=?, learned_at=?, modified_at=? WHERE id=?",
-                (name, folder_path, content_extract, file_size, now, modified_at, existing["id"]),
-            )
-            self._conn.commit()
-            return dict(self._conn.execute("SELECT * FROM learned_docs WHERE id=?",
-                                           (existing["id"],)).fetchone())
-        lid = _uuid()
         self._conn.execute(
-            "INSERT INTO learned_docs (id, partner_id, doc_source_id, url, name, "
-            "folder_path, content_extract, file_size, learned_at, modified_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (lid, partner_id, doc_source_id, url, name, folder_path,
-             content_extract, file_size, now, modified_at),
+            """
+            INSERT INTO learned_docs (id, partner_id, doc_source_id, url, name, folder_path,
+                                      content_extract, file_size, learned_at, modified_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (partner_id, url) DO UPDATE SET
+                doc_source_id=COALESCE(learned_docs.doc_source_id, excluded.doc_source_id),
+                name=excluded.name,
+                folder_path=excluded.folder_path,
+                content_extract=excluded.content_extract,
+                file_size=excluded.file_size,
+                learned_at=excluded.learned_at,
+                modified_at=COALESCE(NULLIF(excluded.modified_at, ''), learned_docs.modified_at),
+                processing_status=CASE
+                    WHEN learned_docs.content_extract <> excluded.content_extract
+                        OR (learned_docs.modified_at <> '' AND excluded.modified_at <> ''
+                            AND learned_docs.modified_at <> excluded.modified_at)
+                    THEN 'backlog'
+                    ELSE learned_docs.processing_status
+                END
+            """,
+            (_uuid(), partner_id, doc_source_id, url, name, folder_path, content_extract,
+             file_size, _utc_now_iso(), modified_at),
         )
         self._conn.commit()
-        return dict(self._conn.execute("SELECT * FROM learned_docs WHERE id=?", (lid,)).fetchone())
+        return dict(self._conn.execute(
+            "SELECT * FROM learned_docs WHERE partner_id=? AND url=?", (partner_id, url),
+        ).fetchone())
 
     def list_learned_docs(self, partner_id: str) -> list[dict]:
         rows = self._conn.execute(
@@ -1095,11 +1132,11 @@ class Database:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def learned_urls_for_source(self, doc_source_id: str) -> set[str]:
+    def learned_doc_versions_for_source(self, doc_source_id: str) -> dict[str, str]:
         rows = self._conn.execute(
-            "SELECT url FROM learned_docs WHERE doc_source_id=?", (doc_source_id,),
+            "SELECT url, modified_at FROM learned_docs WHERE doc_source_id=?", (doc_source_id,),
         ).fetchall()
-        return {r["url"] for r in rows}
+        return {r["url"]: r["modified_at"] for r in rows}
 
     def learned_docs_stats_by_source(self, partner_id: str) -> dict:
         rows = self._conn.execute(
@@ -1122,13 +1159,13 @@ class Database:
         self._conn.execute("UPDATE learned_docs SET processing_status=? WHERE id=?", (status, lid))
         self._conn.commit()
 
-    def bulk_update_learned_doc_status(self, lids: list[str], status: str) -> int:
+    def bulk_update_learned_doc_status(self, partner_id: str, lids: list[str], status: str) -> int:
         if not lids:
             return 0
         placeholders = ",".join("?" for _ in lids)
         cur = self._conn.execute(
-            f"UPDATE learned_docs SET processing_status=? WHERE id IN ({placeholders})",
-            (status, *lids),
+            f"UPDATE learned_docs SET processing_status=? WHERE partner_id=? AND id IN ({placeholders})",
+            (status, partner_id, *lids),
         )
         self._conn.commit()
         return cur.rowcount

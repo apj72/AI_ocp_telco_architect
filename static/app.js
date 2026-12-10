@@ -1145,7 +1145,7 @@ async function browseDocSource(dsid, subPath = "") {
     }
     if (result.files && result.files.length) {
       html += `<div style="margin:0.3rem 0">
-        <button class="btn primary small" onclick="learnFolder('${dsid}', '${esc(subPath)}', ${result.files.length})">Learn new (${result.files.length} files)</button>
+        <button class="btn primary small" onclick="learnFolder('${dsid}', '${esc(subPath)}', ${result.files.length})">Learn new or changed (${result.files.length} files)</button>
         <button class="btn small" onclick="learnFolder('${dsid}', '${esc(subPath)}', ${result.files.length}, false)" style="margin-left:0.3rem">Re-learn all</button>
       </div>`;
       html += result.files.map(f => {
@@ -1204,7 +1204,7 @@ async function learnFolder(dsid, folderPath, fileCount, incremental = true) {
         if (ev.type === "scanning") {
           prog.innerHTML = `<span class="muted">Scanning: ${esc(ev.folder)}...</span>`;
         } else if (ev.type === "start") {
-          let msg = `Found ${ev.total} new files.`;
+          let msg = `Found ${ev.total} files to extract.`;
           if (ev.skipped_existing) msg += ` ${ev.skipped_existing} already learned.`;
           msg += " Starting extraction...";
           prog.innerHTML = `<span class="muted">${msg}</span>`;
@@ -1234,6 +1234,7 @@ async function learnFolder(dsid, folderPath, fileCount, incremental = true) {
         console.warn("Learn errors:", finalResult.errors);
       }
       refreshLearnedBadge(dsid);
+      refreshQueueBadge();
     }
     container.innerHTML = origHtml;
   } catch (ex) {

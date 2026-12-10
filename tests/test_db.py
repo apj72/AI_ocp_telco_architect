@@ -3,6 +3,35 @@ import pytest
 from tps.db import Database, _enc, _dec
 
 
+def test_learned_document_url_migration_preserves_review_and_separates_partners(db, partner):
+    source = db.create_doc_source(partner["id"], "Shared", "web", "https://example.test", "")
+    url = "https://example.test/blueprint"
+    old = db.create_or_update_learned_doc(
+        partner["id"], source["id"], url, "Shared", content_extract="First partner's extract",
+        modified_at="2026-12-09T00:00:00Z",
+    )
+    db.update_learned_doc_status(old["id"], "processed")
+    with db._conn:
+        db._conn.execute("CREATE UNIQUE INDEX legacy_learned_doc_url ON learned_docs(url)")
+    db._conn.close()
+
+    migrated = Database(db._path)
+    try:
+        [saved] = migrated.list_learned_docs(partner["id"])
+        assert saved == {**old, "processing_status": "processed"}
+        other = migrated.create_partner("Other Partner", "other-partner")
+        learned = migrated.create_or_update_learned_doc(
+            other["id"], None, url, "Shared", content_extract="Second partner's extract",
+        )
+        assert learned["id"] != saved["id"]
+        assert migrated.list_learned_docs(partner["id"]) == [saved]
+        assert migrated.bulk_update_learned_doc_status(other["id"], [learned["id"], old["id"]], "approved") == 1
+        assert migrated.list_learned_docs(partner["id"]) == [saved]
+        assert migrated._conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        migrated._conn.close()
+
+
 # -- partners --
 
 def test_create_and_get_partner(db):

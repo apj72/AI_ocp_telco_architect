@@ -477,7 +477,8 @@ def learn_folder(dsid: str, folder_path: str = Form(""),
     auth = dict(db._conn.execute("SELECT * FROM auth_sources WHERE id=?",
                 (ds["auth_source_id"],)).fetchone()) if ds["auth_source_id"] else None
     browse_path = folder_path if folder_path else ds["path"]
-    skip_urls = db.learned_urls_for_source(dsid) if incremental == "true" else set()
+    incremental_mode = incremental == "true"
+    learned_versions = db.learned_doc_versions_for_source(dsid) if incremental_mode else {}
 
     def _stream():
         all_files = []
@@ -494,12 +495,14 @@ def learn_folder(dsid: str, folder_path: str = Form(""),
             for f in result.get("files", []):
                 all_files.append((current, f))
 
-        # Filter out already-learned files in incremental mode
+        # Revisit known URLs when the listing reports a new modification timestamp.
         skipped_existing = 0
-        if skip_urls:
+        if learned_versions:
             filtered = []
             for folder, f in all_files:
-                if f["url"] in skip_urls:
+                previous = learned_versions.get(f["url"])
+                modified = f.get("modified", "")
+                if previous is not None and (not modified or modified == previous):
                     skipped_existing += 1
                 else:
                     filtered.append((folder, f))
@@ -526,13 +529,13 @@ def learn_folder(dsid: str, folder_path: str = Form(""),
                     folder_path=folder,
                     content_extract=extracted["content"],
                     file_size=int(f.get("size", 0)),
-                    modified_at=f.get("modified", ""),
+                    modified_at=f.get("modified") or "",
                 )
                 learned += 1
             except Exception as e:
                 errors.append(f"{f['name']}: {e}")
 
-        mode = "incremental" if skip_urls else "full"
+        mode = "incremental" if incremental_mode else "full"
         db.log(ds["partner_id"], "docs_learned",
                f"Learned {learned} docs from {browse_path} ({mode}, {skipped_existing} already known)")
         yield _json.dumps({"type": "done", "learned": learned, "skipped": len(errors),
@@ -579,7 +582,9 @@ def bulk_update_learned_docs(pid: str, ids: str = Form(...),
         id_list = _json.loads(ids)
     except Exception:
         id_list = [i.strip() for i in ids.split(",") if i.strip()]
-    count = db.bulk_update_learned_doc_status(id_list, status)
+    if not isinstance(id_list, list) or any(not isinstance(doc_id, str) for doc_id in id_list):
+        raise HTTPException(400, "Expected a list of document IDs")
+    count = db.bulk_update_learned_doc_status(pid, id_list, status)
     return JSONResponse({"ok": True, "updated": count})
 
 

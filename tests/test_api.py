@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -168,3 +170,44 @@ def test_claude_token_authenticates_hooks_only(client, monkeypatch):
     headers = {"X-Architect-Hook-Token": app_module.CLAUDE_HOOK_TOKEN}
     assert client.post("/hooks/session-start", headers=headers, json={}).status_code == 200
     assert client.get("/", headers=headers, follow_redirects=False).status_code == 307
+
+
+def test_learning_refreshes_changed_documents_and_preserves_unchanged_reviews(client, monkeypatch):
+    from tps import app as app_module
+
+    monkeypatch.setattr(app_module, "_SECRET", "")
+    db = app_module.db
+    partner = db.create_partner("Refresh Partner", "refresh-partner")
+    base_url = "https://example.test"
+    source = db.create_doc_source(partner["id"], "Source", "web", base_url, "")
+    doc_url = base_url + "/blueprint"
+    doc = {"url": doc_url, "name": "Blueprint", "modified": "2026-12-09T00:00:00Z"}
+    extracted = {"content": "Original extract"}
+    monkeypatch.setattr(app_module, "browse_doc_source", lambda *args: {"files": [doc]})
+    monkeypatch.setattr(app_module, "fetch_and_extract", lambda *args, **kwargs: extracted)
+    path = f"/api/doc-sources/{source['id']}/learn"
+
+    def learn(incremental="true"):
+        response = client.post(path, data={"incremental": incremental}).raise_for_status()
+        return json.loads(response.text.splitlines()[-1])
+
+    assert learn()["learned"] == 1
+    [original] = db.list_learned_docs(partner["id"])
+    db.update_learned_doc_status(original["id"], "processed")
+    assert learn()["skipped_existing"] == 1
+    assert learn(incremental="false")["learned"] == 1
+    assert len(db.list_learned_docs_by_status(partner["id"], "processed")) == 1
+
+    doc["modified"] = "2026-12-10T00:00:00Z"
+    assert learn()["learned"] == 1
+    [changed] = db.list_learned_docs_by_status(partner["id"], "backlog")
+    assert changed["id"] == original["id"]
+    assert changed["modified_at"] == doc["modified"]
+
+    db.update_learned_doc_status(original["id"], "approved")
+    doc.pop("modified")
+    extracted["content"] = "Revised extract from an undated source"
+    assert learn()["skipped_existing"] == 1
+    assert learn(incremental="false")["learned"] == 1
+    [changed] = db.list_learned_docs_by_status(partner["id"], "backlog")
+    assert changed["content_extract"] == extracted["content"]
