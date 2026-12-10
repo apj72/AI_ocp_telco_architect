@@ -582,6 +582,13 @@
       </div>
       <div class="field"><label class="label">Fact</label><input type="text" name="fact" required placeholder="One-line statement of fact"></div>
       <div class="field"><label class="label">Detail</label><textarea name="detail" rows="3" placeholder="Additional context, caveats, specifics"></textarea></div>
+      <div class="field">
+        <label class="label" for="knowledge-status">Status</label>
+        <select id="knowledge-status" name="status">
+          <option value="confirmed">Confirmed</option>
+          <option value="pending">Pending review</option>
+        </select>
+      </div>
       <div class="field"><label class="label">Source URL</label><input type="url" name="source_url" placeholder="https://docs.openshift.com/..."></div>
       <div class="field">
         <label class="label">Source Tier</label>

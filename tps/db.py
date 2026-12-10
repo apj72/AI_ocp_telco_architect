@@ -1229,7 +1229,7 @@ class Database:
         r = self._conn.execute("""
             SELECT MAX(ts) FROM (
                 SELECT COALESCE(MAX(imported_at), '') ts FROM ecops_tickets WHERE partner_id=?
-                UNION ALL SELECT COALESCE(MAX(created_at), '') FROM knowledge WHERE partner_id=?
+                UNION ALL SELECT COALESCE(MAX(created_at), '') FROM knowledge WHERE partner_id=? AND status='confirmed'
                 UNION ALL SELECT COALESCE(MAX(created_at), '') FROM operators WHERE partner_id=?
                 UNION ALL SELECT COALESCE(MAX(created_at), '') FROM releases WHERE partner_id=?
             )

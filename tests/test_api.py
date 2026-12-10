@@ -255,3 +255,49 @@ def test_context_status_tracks_processed_document_reference(client, monkeypatch)
     assert "Revised extract" in generate_reference().read_text()
     db.delete_learned_doc(document["id"])
     assert context_outdated()
+
+
+def test_context_exports_only_confirmed_knowledge_and_tracks_review_changes(client, monkeypatch):
+    from pathlib import Path
+
+    from tps import app as app_module
+
+    monkeypatch.setattr(app_module, "_SECRET", "")
+    partner = app_module.db.create_partner("Knowledge Context", "knowledge-context")
+    base = f"/api/partners/{partner['id']}"
+    output = Path(client.post(base + "/generate").raise_for_status().json()["path"])
+    reference = output / "reference" / "knowledge.md"
+
+    def context_outdated():
+        return "skill-outdated-badge" in client.get(base + "/context-status").raise_for_status().text
+
+    def regenerate():
+        client.post(base + "/generate").raise_for_status()
+        assert not context_outdated()
+
+    source = "https://example.test/validated-finding"
+    entry = client.post(base + "/knowledge", data={
+        "category": "non_negotiable", "fact": "Review this requirement",
+        "status": "pending", "source_url": source, "source_tier": "3",
+    }).raise_for_status().json()
+    entry_path = f"/api/knowledge/{entry['id']}"
+    assert not context_outdated()
+    regenerate()
+    assert not reference.exists()
+    assert "Review this requirement" not in (output / "SKILL.md").read_text()
+
+    client.put(entry_path, data={"status": "confirmed"}).raise_for_status()
+    assert context_outdated()
+    regenerate()
+    assert "Review this requirement" in (output / "SKILL.md").read_text()
+    assert f"Source (tier 3): {source}" in reference.read_text()
+
+    client.put(entry_path, data={"detail": "Updated evidence"}).raise_for_status()
+    assert context_outdated()
+    regenerate()
+    assert "Updated evidence" in reference.read_text()
+    client.put(entry_path, data={"status": "outdated"}).raise_for_status()
+    assert context_outdated()
+    regenerate()
+    assert not reference.exists()
+    assert "Review this requirement" not in (output / "SKILL.md").read_text()

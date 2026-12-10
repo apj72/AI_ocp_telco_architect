@@ -24,7 +24,7 @@ from tps.jira_import import import_from_jira, suggest_domains, jira_search, jira
 from tps.ocp_versions import fetch_ocp_releases
 from tps.doc_browse import browse_doc_source
 from tps.research import fetch_and_extract
-from tps.skill_gen import document_reference_outdated, generate_skill
+from tps.skill_gen import generate_skill, reviewed_references_outdated
 from tps.terminal import terminal_handler
 from tps.architect.base import PromptRejected
 from tps.architect.config import ArchitectConfig, CLAUDE_HOOK_TOKEN, provider_catalog
@@ -222,7 +222,7 @@ def _context_status(partner: dict) -> dict[str, bool]:
         "skill_exists": exists,
         "skill_outdated": exists and (
             (db.data_last_modified(partner["id"]) or "") > generated_at
-            or document_reference_outdated(db, partner, context_dir)
+            or reviewed_references_outdated(db, partner, context_dir)
         ),
     }
 

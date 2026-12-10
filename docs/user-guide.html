@@ -475,7 +475,8 @@ flowchart LR
 <div class="diagram-compact">
 <pre class="mermaid">
 stateDiagram-v2
-    [*] --> Pending : new entry
+    [*] --> Pending : save for review
+    [*] --> Confirmed : save verified fact
     Pending --> Confirmed : review &amp; confirm
     Pending --> Rejected : reject
     Confirmed --> Outdated : mark outdated
@@ -485,12 +486,14 @@ stateDiagram-v2
 
 <h4>Key Actions</h4>
 <ul>
-  <li><strong>Add knowledge</strong> &mdash; click "Add Knowledge". Select the category, enter the fact and detail.</li>
+  <li><strong>Add knowledge</strong> &mdash; click <strong>Add Knowledge</strong>, enter the fact and supporting detail, and choose <strong>Pending review</strong> or <strong>Confirmed</strong>.</li>
   <li><strong>Confirm/Reject</strong> &mdash; pending entries show Confirm and Reject buttons.</li>
   <li><strong>Mark outdated</strong> &mdash; confirmed entries can be marked outdated when they no longer apply.</li>
   <li><strong>Filter</strong> &mdash; use the category and status filter bars to narrow the view.</li>
   <li><strong>Promote from research</strong> &mdash; in a topic's notes section, click "Save to knowledge" to pre-fill the knowledge form with a research finding.</li>
 </ul>
+
+<p>Generated knowledge includes confirmed entries and their source URLs. Confirming, editing, or removing a confirmed fact can make the generated context outdated. Use <strong>Generate Skill</strong> and start a new session to load the updated knowledge.</p>
 
 <div class="screenshot">
   <div class="label">Knowledge Tab</div>
@@ -553,7 +556,7 @@ flowchart LR
 <div class="step">
   <div class="step-num">5</div>
   <div class="step-body">
-    <p><strong>Save and regenerate</strong> &mdash; review the proposals against the document. In <strong>Knowledge</strong>, use <strong>Add Knowledge</strong> to save a fact with its supporting detail and source URL. In <strong>Processing Queue</strong>, click <strong>Mark processed</strong> when the review is complete. Regenerate the partner context and start a new session to load the saved knowledge. The generated document reference includes documents marked processed.</p>
+    <p><strong>Save and regenerate</strong> &mdash; in <strong>Knowledge</strong>, save a proposed fact as <strong>Pending review</strong> or save it as <strong>Confirmed</strong> after checking the source. Include the supporting detail and source URL. In <strong>Processing Queue</strong>, click <strong>Mark processed</strong> when the document review is complete. Regenerate the partner context to include confirmed knowledge and processed documents.</p>
   </div>
 </div>
 
@@ -883,7 +886,7 @@ sudo systemctl enable --now tps</code></pre>
     </tr>
     <tr>
       <td>"Skill outdated" badge shown</td>
-      <td>The generated context differs from current partner data, including the processed document library. Use Configuration &rarr; Generate Skill, then start a new session to load the refreshed context.</td>
+      <td>The generated context differs from current partner data, including confirmed knowledge and processed documents. Use Configuration &rarr; Generate Skill, then start a new session to load the refreshed context.</td>
     </tr>
     <tr>
       <td>Jira sync returns no tickets</td>

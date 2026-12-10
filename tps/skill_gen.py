@@ -13,19 +13,32 @@ _ROOT = Path(__file__).resolve().parent.parent
 _SKILL_BASE = _ROOT / "skill-base"
 _DEFAULT_OUTPUT = _ROOT / "output"
 _DOCUMENT_REFERENCE = Path("reference/partner-documents.md")
+_KNOWLEDGE_REFERENCE = Path("reference/knowledge.md")
 
 
-def document_reference_outdated(db: Database, partner: dict, context_dir: Path) -> bool:
+def reviewed_references_outdated(db: Database, partner: dict, context_dir: Path) -> bool:
     documents = db.list_learned_docs_by_status(partner["id"], "processed")
+    knowledge = db.list_knowledge(partner["id"], status="confirmed")
+    return (
+        _reference_outdated(
+            context_dir / _DOCUMENT_REFERENCE,
+            _render_learned_docs_md(partner["name"], documents) if documents else None,
+        )
+        or _reference_outdated(
+            context_dir / _KNOWLEDGE_REFERENCE,
+            _render_knowledge_md(partner["name"], knowledge) if knowledge else None,
+        )
+    )
+
+
+def _reference_outdated(path: Path, expected: str | None) -> bool:
     try:
-        generated = (context_dir / _DOCUMENT_REFERENCE).read_bytes()
+        generated = path.read_bytes()
     except FileNotFoundError:
-        return bool(documents)
+        return expected is not None
     except OSError:
         return True
-    if not documents:
-        return True
-    return generated != _render_learned_docs_md(partner["name"], documents).encode("utf-8")
+    return expected is None or generated != expected.encode("utf-8")
 
 
 def generate_skill(db: Database, partner_id: str,
@@ -43,7 +56,7 @@ def generate_skill(db: Database, partner_id: str,
     jira_config = db.get_jira_config(partner_id)
     operators = db.list_operators(partner_id)
     release_operators = db.list_release_operators(partner_id)
-    knowledge = db.list_knowledge(partner_id)
+    knowledge = db.list_knowledge(partner_id, status="confirmed")
     non_negotiables = [{"fact": k["fact"], "detail": k["detail"]}
                        for k in knowledge if k["category"] == "non_negotiable"]
     learned_docs = db.list_learned_docs_by_status(partner_id, "processed")
@@ -95,7 +108,7 @@ def generate_skill(db: Database, partner_id: str,
 
     if knowledge:
         know_md = _render_knowledge_md(name, knowledge)
-        (out_dir / "reference" / "knowledge.md").write_text(know_md)
+        (out_dir / _KNOWLEDGE_REFERENCE).write_text(know_md, encoding="utf-8")
 
     if learned_docs:
         docs_md = _render_learned_docs_md(name, learned_docs)
@@ -242,6 +255,8 @@ def _render_knowledge_md(name: str, knowledge: list[dict]) -> str:
         for e in entries:
             detail = f" — {e['detail']}" if e.get("detail") else ""
             lines.append(f"- {e['fact']}{detail}")
+            if e.get("source_url"):
+                lines.append(f"  Source (tier {e['source_tier']}): {e['source_url']}")
         lines.append("")
 
     return "\n".join(lines)
