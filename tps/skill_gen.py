@@ -4,6 +4,8 @@ import json
 import os
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -14,6 +16,7 @@ _SKILL_BASE = _ROOT / "skill-base"
 _DEFAULT_OUTPUT = _ROOT / "output"
 _DOCUMENT_REFERENCE = Path("reference/partner-documents.md")
 _KNOWLEDGE_REFERENCE = Path("reference/knowledge.md")
+_GENERATION_LOCK = Lock()
 
 
 def reviewed_references_outdated(db: Database, partner: dict, context_dir: Path) -> bool:
@@ -43,10 +46,46 @@ def _reference_outdated(path: Path, expected: str | None) -> bool:
 
 def generate_skill(db: Database, partner_id: str,
                    output_dir: Path | None = None) -> Path:
-    partner = db.get_partner(partner_id)
-    if not partner:
-        raise ValueError("Partner not found")
+    with _GENERATION_LOCK:
+        partner = db.get_partner(partner_id)
+        if not partner:
+            raise ValueError("Partner not found")
 
+        destination = (output_dir or _DEFAULT_OUTPUT) / f"{partner['slug']}-rds-expert"
+        previous = destination.with_name(f".{destination.name}.previous")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        for path in (destination, previous):
+            if path.is_symlink() or (path.exists() and not path.is_dir()):
+                raise ValueError(f"Expected a context directory at {path}")
+        if previous.exists() and not destination.exists():
+            previous.rename(destination)
+
+        # Stage on the same filesystem so publishing only needs renames.
+        with TemporaryDirectory(dir=destination.parent, prefix=f".{destination.name}-") as staging:
+            staged = Path(staging) / destination.name
+            _write_skill(db, partner, staged)
+            if previous.exists():
+                shutil.rmtree(previous)
+            if destination.exists():
+                destination.rename(previous)
+            published = False
+            try:
+                staged.rename(destination)
+                published = True
+                if not db.bump_skill_version(partner_id, output_path=destination):
+                    raise ValueError("Partner no longer exists")
+            except Exception:
+                if published:
+                    destination.rename(staged)
+                if previous.exists():
+                    previous.rename(destination)
+                raise
+            shutil.rmtree(previous, ignore_errors=True)
+        return destination
+
+
+def _write_skill(db: Database, partner: dict, out_dir: Path) -> None:
+    partner_id = partner["id"]
     slug = partner["slug"]
     name = partner["name"]
 
@@ -62,11 +101,7 @@ def generate_skill(db: Database, partner_id: str,
     learned_docs = db.list_learned_docs_by_status(partner_id, "processed")
     doc_sources = db.list_doc_sources(partner_id)
 
-    out_dir = (output_dir or _DEFAULT_OUTPUT) / f"{slug}-rds-expert"
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
-    (out_dir / "reference").mkdir()
+    (out_dir / "reference").mkdir(parents=True)
 
     env = Environment(loader=FileSystemLoader(str(_SKILL_BASE)), keep_trailing_newline=True)
 
@@ -150,10 +185,6 @@ def generate_skill(db: Database, partner_id: str,
     claude_dir = out_dir / ".claude"
     claude_dir.mkdir(exist_ok=True)
     (claude_dir / "settings.json").write_text(json.dumps(hook_cfg, indent=2) + "\n")
-
-    version = db.bump_skill_version(partner_id)
-    db.log(partner_id, "skill_generated", f"Skill v{version} generated at {out_dir}")
-    return out_dir
 
 
 def _render_releases_md(name: str, slug: str,

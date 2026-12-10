@@ -387,15 +387,28 @@ class Database:
         self._conn.execute("DELETE FROM partners WHERE id=?", (pid,))
         self._conn.commit()
 
-    def bump_skill_version(self, pid: str) -> int:
+    def bump_skill_version(self, pid: str, *, output_path: Path | None = None) -> int:
         now = _utc_now_iso()
-        self._conn.execute(
-            "UPDATE partners SET skill_version = skill_version + 1, skill_generated_at = ?, updated_at = ? WHERE id = ?",
-            (now, now, pid),
-        )
-        self._conn.commit()
-        row = self._conn.execute("SELECT skill_version FROM partners WHERE id=?", (pid,)).fetchone()
-        return row["skill_version"] if row else 0
+        # Keep the version bump and its audit entry in a transaction that
+        # cannot be committed by another request using the shared connection.
+        connection = self._conn if str(self._path) == ":memory:" else sqlite3.connect(self._path)
+        try:
+            with connection:
+                connection.execute("PRAGMA foreign_keys=ON")
+                connection.execute(
+                    "UPDATE partners SET skill_version = skill_version + 1, skill_generated_at = ?, updated_at = ? WHERE id = ?",
+                    (now, now, pid),
+                )
+                row = connection.execute("SELECT skill_version FROM partners WHERE id=?", (pid,)).fetchone()
+                if not row:
+                    return 0
+                version = row[0]
+                if output_path is not None:
+                    self._log(pid, "skill_generated", f"Skill v{version} generated at {output_path}", connection=connection)
+            return version
+        finally:
+            if connection is not self._conn:
+                connection.close()
 
     # -- jira config --
 
@@ -1196,12 +1209,14 @@ class Database:
 
     # -- activity log --
 
-    def _log(self, partner_id: str | None, action: str, detail: str = "") -> None:
-        self._conn.execute(
+    def _log(self, partner_id: str | None, action: str, detail: str = "",
+             *, connection: sqlite3.Connection | None = None) -> None:
+        (connection if connection is not None else self._conn).execute(
             "INSERT INTO activity_log (id, partner_id, action, detail, created_at) VALUES (?,?,?,?,?)",
             (_uuid(), partner_id, action, detail, _utc_now_iso()),
         )
-        self._conn.commit()
+        if connection is None:
+            self._conn.commit()
 
     def log(self, partner_id: str | None, action: str, detail: str = "") -> None:
         self._log(partner_id, action, detail)

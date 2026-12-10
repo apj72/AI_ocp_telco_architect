@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from tps.skill_gen import generate_skill, _render_releases_md, _render_support_exceptions_md
@@ -97,3 +98,43 @@ def test_generated_context_ignores_installed_tps_settings(db, partner, tmp_path,
     assert "localhost:8771" not in settings
     assert "/installed-tps-workspace" not in context
     assert "work/workspace/topics/TOPIC_ID" in context
+
+
+@pytest.mark.parametrize("failure_point", ["render", "publish", "audit"])
+def test_failed_regeneration_preserves_context_and_version(db, partner, tmp_path, monkeypatch, failure_point):
+    destination = generate_skill(db, partner["id"], output_dir=tmp_path)
+    old_files = {path.relative_to(destination): path.read_bytes()
+                 for path in destination.rglob("*") if path.is_file()}
+    old_version = db.get_partner(partner["id"])["skill_version"]
+    db.create_knowledge(partner["id"], "configuration", "New finding")
+    rename = Path.rename
+
+    def fail(*args, **kwargs):
+        raise OSError("injected generation failure")
+
+    def rename_with_failure(path, target):
+        if target == destination and path.name == destination.name:
+            fail()
+        return rename(path, target)
+
+    with monkeypatch.context() as patch:
+        if failure_point == "render":
+            patch.setattr("tps.skill_gen._render_support_exceptions_md", fail)
+        elif failure_point == "publish":
+            patch.setattr(Path, "rename", rename_with_failure)
+        else:
+            patch.setattr(db, "_log", fail)
+        with pytest.raises(OSError, match="injected generation failure"):
+            generate_skill(db, partner["id"], output_dir=tmp_path)
+
+    assert {path.relative_to(destination): path.read_bytes()
+            for path in destination.rglob("*") if path.is_file()} == old_files
+    assert db.get_partner(partner["id"])["skill_version"] == old_version
+    assert not list(tmp_path.glob(f".{destination.name}*"))
+
+    assert generate_skill(db, partner["id"], output_dir=tmp_path) == destination
+    assert "New finding" in (destination / "reference" / "knowledge.md").read_text()
+    assert db.get_partner(partner["id"])["skill_version"] == old_version + 1
+    activity = db.list_activity(partner_id=partner["id"])
+    assert sum(item["action"] == "skill_generated" for item in activity) == 2
+    assert not list(tmp_path.glob(f".{destination.name}*"))
