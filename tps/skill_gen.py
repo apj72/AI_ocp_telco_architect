@@ -12,6 +12,20 @@ from tps.db import Database
 _ROOT = Path(__file__).resolve().parent.parent
 _SKILL_BASE = _ROOT / "skill-base"
 _DEFAULT_OUTPUT = _ROOT / "output"
+_DOCUMENT_REFERENCE = Path("reference/partner-documents.md")
+
+
+def document_reference_outdated(db: Database, partner: dict, context_dir: Path) -> bool:
+    documents = db.list_learned_docs_by_status(partner["id"], "processed")
+    try:
+        generated = (context_dir / _DOCUMENT_REFERENCE).read_bytes()
+    except FileNotFoundError:
+        return bool(documents)
+    except OSError:
+        return True
+    if not documents:
+        return True
+    return generated != _render_learned_docs_md(partner["name"], documents).encode("utf-8")
 
 
 def generate_skill(db: Database, partner_id: str,
@@ -85,7 +99,7 @@ def generate_skill(db: Database, partner_id: str,
 
     if learned_docs:
         docs_md = _render_learned_docs_md(name, learned_docs)
-        (out_dir / "reference" / "partner-documents.md").write_text(docs_md)
+        (out_dir / _DOCUMENT_REFERENCE).write_text(docs_md, encoding="utf-8")
 
     # OPENAI.md is the portable context manifest consumed by the OpenAI
     # Architect adapter. It also remains useful reference material for the
@@ -234,6 +248,7 @@ def _render_knowledge_md(name: str, knowledge: list[dict]) -> str:
 
 
 def _render_learned_docs_md(name: str, learned_docs: list[dict]) -> str:
+    learned_docs = sorted(learned_docs, key=lambda doc: (doc["folder_path"], doc["name"], doc["id"]))
     lines = [f"# {name} — Partner Document Library", ""]
     lines.append(f"{len(learned_docs)} documents indexed from partner document sources.")
     lines.append("")

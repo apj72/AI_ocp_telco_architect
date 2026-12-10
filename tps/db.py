@@ -60,7 +60,9 @@ class Database:
     def __init__(self, path: Path) -> None:
         self._path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
+        # FastAPI shares this connection across threads. Cached statements can
+        # be reused concurrently by sqlite3 on older CPython releases.
+        self._conn = sqlite3.connect(str(path), check_same_thread=False, cached_statements=0)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA busy_timeout=5000")

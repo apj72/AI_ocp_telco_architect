@@ -45,12 +45,7 @@
     <div class="architect-hero-head">
       <div>
         <h2>Architect</h2>
-        {% if skill_exists and partner.skill_version > 0 %}
-        <span class="muted" style="font-size:0.8rem">{{ partner.slug }}-rds-expert v{{ partner.skill_version }} &middot; {{ partner.skill_generated_at[:16] | replace('T', ' ') }} UTC</span>
-        {% if skill_outdated %}<span class="skill-outdated-badge" title="Data has changed since last skill generation">⚠ outdated</span>{% endif %}
-        {% elif not skill_exists %}
-        <span class="muted" style="font-size:0.8rem">Generate the partner context first to enable the Architect</span>
-        {% endif %}
+        <div id="architect-context-status" aria-live="polite">{% include "_architect_context_status.html" %}</div>
       </div>
       <div>
         <label class="muted" for="architect-provider" style="font-size:0.75rem">AI provider</label>

@@ -24,7 +24,7 @@ from tps.jira_import import import_from_jira, suggest_domains, jira_search, jira
 from tps.ocp_versions import fetch_ocp_releases
 from tps.doc_browse import browse_doc_source
 from tps.research import fetch_and_extract
-from tps.skill_gen import generate_skill
+from tps.skill_gen import document_reference_outdated, generate_skill
 from tps.terminal import terminal_handler
 from tps.architect.base import PromptRejected
 from tps.architect.config import ArchitectConfig, CLAUDE_HOOK_TOKEN, provider_catalog
@@ -210,11 +210,31 @@ def partner_detail(request: Request, slug: str) -> HTMLResponse:
         "queue_counts": db.count_learned_docs_by_status(pid),
         "now": date.today().isoformat(),
         "release_operators": db.list_release_operators(pid),
-        "skill_exists": (_output_dir() / f"{partner['slug']}-rds-expert").is_dir(),
-        "skill_outdated": (
-            bool(partner.get("skill_generated_at"))
-            and (db.data_last_modified(pid) or "") > (partner.get("skill_generated_at") or "")
+        **_context_status(partner),
+    })
+
+
+def _context_status(partner: dict) -> dict[str, bool]:
+    context_dir = _output_dir() / f"{partner['slug']}-rds-expert"
+    exists = context_dir.is_dir()
+    generated_at = partner.get("skill_generated_at") or ""
+    return {
+        "skill_exists": exists,
+        "skill_outdated": exists and (
+            (db.data_last_modified(partner["id"]) or "") > generated_at
+            or document_reference_outdated(db, partner, context_dir)
         ),
+    }
+
+
+@app.get("/api/partners/{pid}/context-status", response_class=HTMLResponse)
+def context_status(request: Request, pid: str) -> HTMLResponse:
+    partner = db.get_partner(pid)
+    if not partner:
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "_architect_context_status.html", {
+        "partner": partner,
+        **_context_status(partner),
     })
 
 

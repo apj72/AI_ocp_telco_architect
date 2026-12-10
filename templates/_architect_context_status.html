@@ -1,0 +1,6 @@
+{% if skill_exists and partner.skill_version > 0 %}
+<span class="muted" style="font-size:0.8rem">{{ partner.slug }}-rds-expert v{{ partner.skill_version }} &middot; {{ partner.skill_generated_at[:16] | replace('T', ' ') }} UTC</span>
+{% if skill_outdated %}<span class="skill-outdated-badge" title="Partner data changed. Generate Skill to refresh context for new sessions.">⚠ outdated</span>{% endif %}
+{% elif not skill_exists %}
+<span class="muted" style="font-size:0.8rem">Generate the partner context first to enable the Architect</span>
+{% endif %}

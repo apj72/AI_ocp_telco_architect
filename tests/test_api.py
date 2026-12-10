@@ -211,3 +211,47 @@ def test_learning_refreshes_changed_documents_and_preserves_unchanged_reviews(cl
     assert learn(incremental="false")["learned"] == 1
     [changed] = db.list_learned_docs_by_status(partner["id"], "backlog")
     assert changed["content_extract"] == extracted["content"]
+
+
+def test_context_status_tracks_processed_document_reference(client, monkeypatch):
+    from pathlib import Path
+
+    from tps import app as app_module
+
+    monkeypatch.setattr(app_module, "_SECRET", "")
+    db = app_module.db
+    partner = db.create_partner("Context Freshness", "context-freshness")
+    base = f"/api/partners/{partner['id']}"
+    doc_url = "https://example.test/blueprint"
+
+    def context_outdated():
+        return "skill-outdated-badge" in client.get(base + "/context-status").raise_for_status().text
+
+    def generate_reference():
+        result = client.post(base + "/generate").raise_for_status().json()
+        return Path(result["path"]) / "reference" / "partner-documents.md"
+
+    document = db.create_or_update_learned_doc(
+        partner["id"], None, doc_url, "Blueprint", content_extract="Original extract",
+    )
+    assert not generate_reference().exists()
+    assert not context_outdated()
+    db.update_learned_doc_status(document["id"], "approved")
+    assert not context_outdated()
+    db.update_learned_doc_status(document["id"], "processed")
+    assert context_outdated()
+    assert "skill-outdated-badge" in client.get(f"/partner/{partner['slug']}").raise_for_status().text
+
+    assert "Original extract" in generate_reference().read_text()
+    assert not context_outdated()
+    db.create_or_update_learned_doc(
+        partner["id"], None, doc_url, "Blueprint", content_extract="Revised extract",
+    )
+    assert context_outdated()
+    assert not generate_reference().exists()
+    assert not context_outdated()
+
+    db.update_learned_doc_status(document["id"], "processed")
+    assert "Revised extract" in generate_reference().read_text()
+    db.delete_learned_doc(document["id"])
+    assert context_outdated()

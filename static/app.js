@@ -507,6 +507,7 @@ async function doGenerate() {
     document.getElementById("gen-path").textContent = result.path;
     document.getElementById("gen-cmd").textContent = result.install_cmd;
     showModal("generate-modal");
+    refreshContextStatus();
   } catch (ex) {
     ind.remove();
     toast(ex.message, "error");
@@ -1291,6 +1292,7 @@ async function deleteLearned(lid, dsid) {
   await fetch(`/api/learned-docs/${lid}`, { method: "DELETE" });
   viewLearned(dsid);
   refreshLearnedBadge(dsid);
+  refreshQueueBadge();
 }
 
 function fileIcon(name) {
@@ -1454,11 +1456,25 @@ async function setDocStatus(lid, status) {
 }
 
 async function refreshQueueBadge() {
+  refreshContextStatus();
   try {
     const docs = await fetch(`/api/partners/${PARTNER_ID}/learned-docs/queue?status=backlog`).then(r => r.json());
     const badge = document.getElementById("queue-badge");
     if (badge) badge.textContent = docs.length || "";
   } catch (e) { /* ignore */ }
+}
+
+let contextStatusRequest = 0;
+async function refreshContextStatus() {
+  const container = document.getElementById("architect-context-status");
+  if (!container) return;
+  const request = ++contextStatusRequest;
+  try {
+    const response = await fetch(`/api/partners/${PARTNER_ID}/context-status`);
+    if (!response.ok || response.redirected) return;
+    const status = await response.text();
+    if (request === contextStatusRequest) container.innerHTML = status;
+  } catch (e) { /* keep the previous status until a subsequent refresh */ }
 }
 
 // -- Knowledge Review --
