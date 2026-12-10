@@ -8,6 +8,10 @@ PromptHook = Callable[[str], Awaitable[str]]
 ResponseHook = Callable[[str], Awaitable[None]]
 
 
+class TopicSelectionRequired(Exception):
+    """Display a topic-selection message in the console without calling the model."""
+
+
 @dataclass(frozen=True)
 class ArchitectEvent:
     """Normalized event shape reserved for the streaming backend contract."""

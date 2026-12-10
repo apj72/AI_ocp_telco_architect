@@ -57,9 +57,13 @@ def test_claude_disconnect_finalizes_pending_audit_without_session_end_hook(clie
     with client.websocket_connect(f"/ws/terminal/{partner['id']}?provider=claude") as ws:
         session_id = ws.receive_text()
         payload = {"cwd": path, "session_id": session_id}
+        blocked = client.post("/hooks/prompt-submit", json={**payload, "prompt": "Summarize this"}).json()
+        assert blocked["decision"] == "block"
+        assert "Choose a topic" in blocked["reason"]
         for prompt in ("create a new topic called Audit", "Continue"):
             response = client.post("/hooks/prompt-submit", json={**payload, "prompt": prompt})
             response.raise_for_status()
+            assert "decision" not in response.json()
         client.post("/hooks/stop", json={**payload, "last_assistant_message": "Completed answer"}).raise_for_status()
         client.post("/hooks/prompt-submit", json={**payload, "prompt": "One last question"}).raise_for_status()
 
@@ -72,3 +76,21 @@ def test_claude_disconnect_finalizes_pending_audit_without_session_end_hook(clie
         "One last question": "[session ended before response completed]",
     }
     assert all(row["completed_at"] for row in interactions)
+
+
+def test_claude_stop_records_response_for_its_own_prompt(client):
+    partner = client.post("/api/partners", data={"name": "Delayed Claude Stop"}).json()
+    path = client.post(f"/api/partners/{partner['id']}/generate").json()["path"]
+    hook = {"cwd": path, "session_id": str(uuid.uuid4())}
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    for prompt_id, prompt in ((first, "create new topic called Audit"), (second, "Follow up")):
+        client.post("/hooks/prompt-submit", json={**hook, "prompt_id": prompt_id, "prompt": prompt}).raise_for_status()
+    for prompt_id, answer in ((first, "First answer"), (second, "Second answer")):
+        client.post("/hooks/stop", json={**hook, "prompt_id": prompt_id, "last_assistant_message": answer}).raise_for_status()
+
+    [topic] = client.get(f"/api/partners/{partner['id']}/topics").json()
+    turns = client.get(f"/api/topics/{topic['id']}").json()["interactions"]
+    assert {row["prompt"]: row["response"] for row in turns} == {
+        "create new topic called Audit": "First answer",
+        "Follow up": "Second answer",
+    }

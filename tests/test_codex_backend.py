@@ -138,6 +138,7 @@ def test_codex_websocket_logs_partner_topic(client, tmp_path, monkeypatch):
     partner = client.post("/api/partners", data={"name": "Codex Test Partner"}).json()
     generate_skill(app_module.db, partner["id"], output_dir=tmp_path / "output")
     monkeypatch.setattr("shutil.which", lambda command: "/bin/codex")
+    launches = []
 
     class Process:
         returncode = 0
@@ -154,11 +155,16 @@ def test_codex_websocket_logs_partner_topic(client, tmp_path, monkeypatch):
             return "\n".join(json.dumps(e) for e in events).encode(), b""
 
     async def spawn(*args, **kwargs):
+        launches.append(args)
         return Process()
 
     monkeypatch.setattr("asyncio.create_subprocess_exec", spawn)
     with client.websocket_connect(f"/ws/terminal/{partner['id']}?provider=codex") as ws:
         assert "Codex Telco Architect" in ws.receive_text()
+        ws.send_bytes(b"Summarize the operator versions\r")
+        while "Choose a topic before sending a question." not in ws.receive_text():
+            pass
+        assert not launches
         ws.send_bytes(b"create a new topic called Operator pins\r")
         while "Codex request failed" not in ws.receive_text():
             pass

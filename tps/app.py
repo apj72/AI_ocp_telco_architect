@@ -25,6 +25,7 @@ from tps.doc_browse import browse_doc_source
 from tps.research import fetch_and_extract
 from tps.skill_gen import generate_skill
 from tps.terminal import terminal_handler
+from tps.architect.base import TopicSelectionRequired
 from tps.architect.config import ArchitectConfig, CLAUDE_HOOK_TOKEN, provider_catalog
 from tps.topic_router import route_prompt, _derive_title, _recent_open_topics
 
@@ -297,17 +298,15 @@ async def terminal_ws(websocket: WebSocket, pid: str):
         session = db.get_topic_session_by_claude_id(session["claude_session_id"]) or session
         route = route_prompt(db, pid, session, prompt)
         if route["decision"] == "confirm":
-            return (
-                _confirm_context(route, prompt)
-                + "\n\nOriginal user message:\n"
-                + prompt
-            )
+            raise TopicSelectionRequired(_topic_selection_message(route, prompt))
         if route["decision"] == "create":
             topic = db.create_topic(pid, route["title"] or "Untitled topic")
             route["topic_id"] = topic["id"]
         topic = db.get_topic(route["topic_id"])
-        if not topic:
-            return _confirm_context({"reason": "no_active_topic", "candidates": []}, prompt)
+        if not topic or topic["partner_id"] != pid:
+            raise TopicSelectionRequired(_topic_selection_message(
+                {"candidates": _recent_open_topics(db, pid, None)}, prompt,
+            ))
         db.update_topic_session(session["id"], active_topic_id=route["topic_id"])
         session = db.get_topic_session_by_claude_id(session["claude_session_id"]) or session
         interaction = db.create_topic_interaction(
@@ -1228,42 +1227,19 @@ def get_active_topic(pid: str) -> JSONResponse:
     })
 
 
-def _topic_list_str(candidates: list[dict]) -> str:
-    if not candidates:
-        return "(no existing open topics)"
-    return "; ".join(f'"{c["title"]}" (id={c["id"]})' for c in candidates)
-
-
-def _confirm_context(route: dict, prompt: str) -> str:
-    """Context telling the Architect to verify topic choice with the user first."""
+def _topic_selection_message(route: dict, prompt: str) -> str:
     reason = route.get("reason", "no_active_topic")
-    topics = _topic_list_str(route.get("candidates", []))
-    proposed = route.get("title") or _derive_title(prompt)
-    if reason == "no_active_topic":
-        return (
-            "⛔ TPS HARD GATE: no active topic for this session. Do NOT create, "
-            "assume, or do any work. Your reply MUST be to ask the user which topic "
-            f"to work on — nothing else. Open topics: {topics}. "
-            f"If none fit, offer to create \"{proposed}\". "
-            "The user can just say e.g. \"work on <topic>\" or "
-            "\"create a new topic called <name>\"."
-        )
-    if reason == "switch_no_match":
-        return (
-            f"TPS: no existing topic matches \"{proposed}\". Do NOT create it yet. "
-            f"Ask the user to confirm creating \"{proposed}\", or pick an "
-            f"existing one: {topics}."
-        )
     if reason == "create_needs_name":
-        return (
-            "TPS: you asked to create a new topic but gave no name. "
-            "Ask the user for a title, then say "
-            "\"create a new topic called <name>\"."
-        )
-    return (
-        f"TPS: topic choice needs confirmation. Open topics: {topics}. "
-        "Ask the user which to use before proceeding."
-    )
+        return 'Give the topic a name. For example, type "create a new topic called Operator pins".'
+
+    titles = ", ".join(f'"{topic["title"]}"' for topic in route.get("candidates", []))
+    if reason == "switch_no_match":
+        proposed = route.get("title") or _derive_title(prompt)
+        message = f'No topic matches "{proposed}".'
+    else:
+        message = "Choose a topic before sending a question."
+    choices = f" Open topics include {titles}." if titles else " There are no open topics to suggest."
+    return message + choices + ' Type "work on <topic>" or "create a new topic called <name>".'
 
 
 @app.post("/hooks/session-start")
@@ -1280,6 +1256,8 @@ async def hook_session_start(request: Request) -> JSONResponse:
             return JSONResponse({"hookSpecificOutput": {"hookEventName": "SessionStart"}})
 
         session = db.create_topic_session(partner["id"], session_id)
+        if session["partner_id"] != partner["id"]:
+            return JSONResponse({"hookSpecificOutput": {"hookEventName": "SessionStart"}})
         context = (
             "You are in the TPS (Telco Partner Skills) framework. "
             "Your interactions are automatically logged to topics — "
@@ -1298,17 +1276,6 @@ async def hook_session_start(request: Request) -> JSONResponse:
             latest = db.get_latest_interaction(session["id"])
             if latest and latest.get("response"):
                 context += f"\nLast interaction: {latest['response'][:200]}..."
-            context += "\nConfirm with the user they want to continue this topic before starting work."
-        else:
-            # No active topic — present open topics and ask which one.
-            open_topics = _recent_open_topics(db, partner["id"], None)
-            context += (
-                f"\n\n⛔ NO ACTIVE TOPIC. This is a hard gate: your FIRST reply this "
-                "session MUST be to ask the user which topic to work on. Do NOT answer "
-                "their message, run tools, or do any work until they pick a topic or ask "
-                f"to create one. Open topics: {_topic_list_str(open_topics)}. "
-                "Reply now with the list and the question — nothing else."
-            )
 
         return JSONResponse({
             "hookSpecificOutput": {
@@ -1336,47 +1303,32 @@ async def hook_prompt_submit(request: Request) -> JSONResponse:
             return JSONResponse({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit"}})
 
         session = db.create_topic_session(partner["id"], session_id)
+        if session["partner_id"] != partner["id"]:
+            return JSONResponse({"decision": "block", "reason": "Start a new session for this partner."})
         db.finish_pending_topic_interactions(session["id"], _INTERRUPTED_TURN)
         route = route_prompt(db, partner["id"], session, prompt)
 
         if route["decision"] == "confirm":
-            # TPS will not create or switch topics on its own. Ask the user,
-            # and (if a topic is active) keep logging there so nothing is lost.
-            context = _confirm_context(route, prompt)
-            active_id = session.get("active_topic_id")
-            if active_id:
-                db.create_topic_interaction(
-                    session["id"], active_id, prompt,
-                    routed_by="confirm_pending",
-                    confidence=route.get("confidence"),
-                )
-            return JSONResponse({
-                "hookSpecificOutput": {
-                    "hookEventName": "UserPromptSubmit",
-                    "additionalContext": context,
-                }
-            })
+            return JSONResponse({"decision": "block", "reason": _topic_selection_message(route, prompt)})
 
-        # continue | use_existing | create — all authorised (active topic or an
-        # explicit user command).
         if route["decision"] == "create":
             topic = db.create_topic(partner["id"], route["title"] or "Untitled topic")
             route["topic_id"] = topic["id"]
         else:
             topic = db.get_topic(route["topic_id"])
-            if not topic:
-                # Active/target topic vanished — fall back to asking.
-                context = _confirm_context(
-                    {"reason": "no_active_topic", "title": _derive_title(prompt),
-                     "candidates": []}, prompt)
-                return JSONResponse({"hookSpecificOutput": {
-                    "hookEventName": "UserPromptSubmit", "additionalContext": context}})
+            if not topic or topic["partner_id"] != partner["id"]:
+                candidates = _recent_open_topics(db, partner["id"], None)
+                return JSONResponse({
+                    "decision": "block",
+                    "reason": _topic_selection_message({"candidates": candidates}, prompt),
+                })
 
         db.update_topic_session(session["id"], active_topic_id=route["topic_id"])
         db.create_topic_interaction(
             session["id"], route["topic_id"], prompt,
             routed_by=route["routed_by"],
             confidence=route.get("confidence"),
+            provider_prompt_id=data.get("prompt_id") or None,
         )
 
         context = f"TPS: topic=\"{topic['title']}\" (id={topic['id']})"
@@ -1393,7 +1345,7 @@ async def hook_prompt_submit(request: Request) -> JSONResponse:
         })
     except Exception:
         _hook_log.exception("prompt-submit hook error")
-        return JSONResponse({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit"}})
+        return JSONResponse({"decision": "block", "reason": "Topic routing failed. Please retry the prompt."})
 
 
 @app.post("/hooks/stop")
@@ -1409,9 +1361,18 @@ async def hook_stop(request: Request) -> JSONResponse:
         if not session:
             return JSONResponse({})
 
-        latest = db.get_latest_interaction(session["id"])
-        if latest and not latest.get("completed_at"):
-            db.complete_topic_interaction(latest["id"], response_text or "")
+        prompt_id = data.get("prompt_id")
+        if prompt_id:
+            interaction = db.get_topic_interaction_for_prompt(session["id"], prompt_id)
+        else:
+            interaction = db.get_latest_interaction(session["id"])
+            if interaction and interaction["provider_prompt_id"]:
+                return JSONResponse({})
+        if interaction and (
+            not interaction["completed_at"] or
+            (prompt_id and response_text and interaction["response"] in {_INTERRUPTED_TURN, _SESSION_CLOSED})
+        ):
+            db.complete_topic_interaction(interaction["id"], response_text or "")
     except Exception:
         _hook_log.exception("stop hook error")
     return JSONResponse({})

@@ -83,6 +83,12 @@ Optional settings are `CODEX_COMMAND` (default `codex`), `CODEX_MODEL`,
 that CLI's configured default. Each CLI uses the login of the user running TPS.
 Availability in the selector checks for the executable; it does not verify login.
 
+Before asking a question, select a research topic with `work on <topic>` or
+create one with `create a new topic called <name>`. The console asks you to
+choose a topic when it cannot route your prompt. Select the topic and resend
+your question. If Claude Code keeps the blocked prompt in the input, replace
+it with the topic command first.
+
 Codex uses `codex exec --json` and resumes the specific thread for subsequent
 prompts within a browser session. It runs in a read-only sandbox, returns completed
 responses, and uses the app's topic routing and audit callbacks. Requests time out

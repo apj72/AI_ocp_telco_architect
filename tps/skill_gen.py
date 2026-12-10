@@ -110,6 +110,7 @@ def generate_skill(db: Database, partner_id: str,
                 "url": f"{hook_base}/{endpoint}",
                 "headers": {"X-Architect-Hook-Token": "$AI_ARCHITECT_HOOK_TOKEN"},
                 "allowedEnvVars": ["AI_ARCHITECT_HOOK_TOKEN"],
+                **({"onFailure": "block"} if event == "UserPromptSubmit" else {}),
             }]}]
             for event, endpoint in (
                 ("SessionStart", "session-start"),

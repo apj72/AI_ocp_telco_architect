@@ -169,7 +169,7 @@ def _recent_open_topics(db: Database, partner_id: str,
     seen: set[str] = set()
     if active_id:
         a = db.get_topic(active_id)
-        if a:
+        if a and a["partner_id"] == partner_id:
             out.append({"id": a["id"], "title": a["title"],
                         "status": a.get("status", "open")})
             seen.add(a["id"])

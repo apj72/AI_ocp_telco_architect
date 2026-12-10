@@ -82,6 +82,7 @@ def test_generate_skill_includes_claude_lifecycle_hooks(db, partner, tmp_path, m
         [hook] = groups[0]["hooks"]
         assert hook["headers"] == {"X-Architect-Hook-Token": "$AI_ARCHITECT_HOOK_TOKEN"}
         assert hook["allowedEnvVars"] == ["AI_ARCHITECT_HOOK_TOKEN"]
+    assert hooks["UserPromptSubmit"][0]["hooks"][0]["onFailure"] == "block"
 
 
 def test_generated_context_ignores_installed_tps_settings(db, partner, tmp_path, monkeypatch):

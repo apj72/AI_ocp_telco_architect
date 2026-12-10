@@ -230,6 +230,7 @@ class Database:
                 session_id TEXT NOT NULL REFERENCES topic_sessions(id) ON DELETE CASCADE,
                 topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
                 prompt TEXT NOT NULL,
+                provider_prompt_id TEXT,
                 response TEXT,
                 routed_by TEXT NOT NULL DEFAULT 'deterministic',
                 confidence REAL,
@@ -251,6 +252,7 @@ class Database:
             ("learned_docs", "processing_status", "TEXT NOT NULL DEFAULT 'backlog'"),
             ("learned_docs", "modified_at", "TEXT NOT NULL DEFAULT ''"),
             ("knowledge", "status", "TEXT NOT NULL DEFAULT 'confirmed'"),
+            ("topic_interactions", "provider_prompt_id", "TEXT"),
         ]
         for table, col, typedef in _migrate_cols:
             try:
@@ -727,14 +729,15 @@ class Database:
 
     def create_topic_interaction(self, session_id: str, topic_id: str,
                                  prompt: str, routed_by: str = "deterministic",
-                                 confidence: float | None = None) -> dict:
+                                 confidence: float | None = None,
+                                 *, provider_prompt_id: str | None = None) -> dict:
         iid = _uuid()
         now = _utc_now_iso()
         self._conn.execute(
             "INSERT INTO topic_interactions "
-            "(id, session_id, topic_id, prompt, routed_by, confidence, started_at) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (iid, session_id, topic_id, prompt, routed_by, confidence, now),
+            "(id, session_id, topic_id, prompt, provider_prompt_id, routed_by, confidence, started_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (iid, session_id, topic_id, prompt, provider_prompt_id, routed_by, confidence, now),
         )
         self._conn.execute("UPDATE topics SET updated_at=? WHERE id=?", (now, topic_id))
         self._conn.commit()
@@ -770,6 +773,14 @@ class Database:
                 (now, session_id),
             )
         self._conn.commit()
+
+    def get_topic_interaction_for_prompt(self, session_id: str, provider_prompt_id: str) -> dict | None:
+        row = self._conn.execute(
+            "SELECT * FROM topic_interactions WHERE session_id=? AND provider_prompt_id=? "
+            "ORDER BY rowid DESC LIMIT 1",
+            (session_id, provider_prompt_id),
+        ).fetchone()
+        return dict(row) if row else None
 
     def get_latest_interaction(self, session_id: str) -> dict | None:
         r = self._conn.execute(
