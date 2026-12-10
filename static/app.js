@@ -1347,7 +1347,7 @@ function _renderFolderGroupedDocs(docs, renderActions) {
         <td class="mono" style="font-size:0.75rem">${size}</td>
         <td class="mono" style="font-size:0.75rem">${modified}</td>
         <td class="mono" style="font-size:0.75rem">${learned}</td>
-        <td style="white-space:nowrap">${renderActions(d)}</td>
+        <td><div class="queue-actions">${renderActions(d)}</div></td>
       </tr>`;
     }
     html += "</tbody></table></details>";
@@ -1423,8 +1423,11 @@ async function showProcessingQueue() {
     if (!docs.length) {
       html += `<p class="muted">No approved documents. Use Review Queue to approve documents for processing.</p>`;
     } else {
+      html += `<p class="muted">Select a research topic in the Architect console before processing a document.</p>`;
       html += _renderFolderGroupedDocs(docs, d =>
-        `<button class="btn small" onclick="setDocStatus('${d.id}', 'backlog')">Back to review</button>`
+        `<button class="btn small primary" onclick="processDocument('${d.id}')">Process with Architect</button>
+         <button class="btn small" onclick="setDocStatus('${d.id}', 'processed')">Mark processed</button>
+         <button class="btn small" onclick="setDocStatus('${d.id}', 'backlog')">Back to review</button>`
       );
     }
     container.innerHTML = html;
@@ -1694,22 +1697,14 @@ async function sendToArchitect(prompt) {
   const delay = wasRunning ? 200 : 4000;
   await new Promise(r => setTimeout(r, delay));
   if (_termWs && _termWs.readyState === WebSocket.OPEN) {
-    _termWs.send(new TextEncoder().encode(prompt + "\n"));
+    _termWs.send(new TextEncoder().encode(prompt + "\r"));
   } else {
     toast("Architect terminal not connected", "error");
   }
 }
 
-async function processQueue() {
-  try {
-    const docs = await fetch(`/api/partners/${PARTNER_ID}/learned-docs/queue?status=approved`).then(r => r.json());
-    if (!docs.length) { toast("No approved documents to process", "info"); return; }
-    await sendToArchitect(
-      `Process all ${docs.length} approved documents in the knowledge queue. ` +
-      `Check the approved queue, extract knowledge from each document, create pending knowledge entries, ` +
-      `and mark each document as processed. Follow the "Processing learned documents" instructions in your skill file.`
-    );
-  } catch (ex) { toast(ex.message, "error"); }
+async function processDocument(docId) {
+  await sendToArchitect(`Process approved document ${docId}`);
 }
 
 // -- Operator version pins --

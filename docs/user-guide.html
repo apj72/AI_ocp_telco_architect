@@ -148,9 +148,9 @@ footer { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85
 <!-- ============================================================ -->
 <h2 id="overview">1. Overview</h2>
 
-<p>The AI OCP Telco Architect (TPS) Framework is a web application for building partner-specific OpenShift Telco RDS knowledge bases. It aggregates data from Jira, SharePoint, and direct entry, then generates tailored <a href="https://developers.openai.com/api/docs/guides/tools">OpenAI Architect</a> skills that give the AI full partner context.</p>
+<p>AI OCP Telco Architect builds partner-specific OpenShift Telco RDS knowledge bases from Jira, documents, and direct entry. It generates partner context for the embedded Codex or Claude Code session.</p>
 
-<p>Each partner gets an isolated knowledge base covering support exception (ECOPS) tickets, deviation domains, release mappings, operator version pins, curated knowledge entries, learned documents, and research topics. When you generate a skill, all of this is packaged into a OpenAI Architect skill directory that the embedded Architect terminal &mdash; or any OpenAI Architect session &mdash; can use.</p>
+<p>Each partner’s knowledge base covers support exception (ECOPS) tickets, deviation domains, release mappings, operator version pins, curated knowledge, processed documents, and research topics.</p>
 
 <h3>Architecture</h3>
 
@@ -201,13 +201,13 @@ graph LR
 <h3>Prerequisites</h3>
 <ul>
   <li>Python 3.10 or later</li>
-  <li><a href="https://developers.openai.com/api/docs/guides/tools">OpenAI Architect CLI</a> installed and authenticated</li>
+  <li>Codex CLI or Claude Code installed and authenticated</li>
   <li>Git</li>
 </ul>
 
 <h3>Install</h3>
 <pre><code>git clone &lt;repo-url&gt;
-cd tps_framework
+cd AI_ocp_telco_architect
 pip install -r requirements.txt
 ./scripts/start.sh</code></pre>
 
@@ -513,7 +513,8 @@ flowchart LR
     D -->|approve| E["Processing<br/>Queue"]
     D -->|ignore| F["Skipped"]
     E --> G["Process with<br/>Architect"]
-    G --> H["Knowledge<br/>Entries"]
+    G --> H["Review and save<br/>knowledge"]
+    H --> I["Mark processed"]
 
     style A fill:#e8f5e9,stroke:#4caf50
     style D fill:#fff3e0,stroke:#ff9800
@@ -545,7 +546,14 @@ flowchart LR
 <div class="step">
   <div class="step-num">4</div>
   <div class="step-body">
-    <p><strong>Process with Architect</strong> &mdash; click "Process with Architect". This sends a prompt to the embedded terminal instructing Claude to extract knowledge from all approved documents.</p>
+    <p><strong>Extract a finding</strong> &mdash; generate partner context if needed, start an Architect session with Codex or Claude Code, and select a research topic. Open <strong>Processing Queue</strong> and click <strong>Process with Architect</strong> on an approved document. The app supplies the stored text extract and source URL to the session. The Architect proposes findings in the console.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">5</div>
+  <div class="step-body">
+    <p><strong>Save and regenerate</strong> &mdash; review the proposals against the document. In <strong>Knowledge</strong>, use <strong>Add Knowledge</strong> to save a fact with its supporting detail and source URL. In <strong>Processing Queue</strong>, click <strong>Mark processed</strong> when the review is complete. Regenerate the partner context and start a new session to load the saved knowledge. The generated document reference includes documents marked processed.</p>
   </div>
 </div>
 
@@ -562,7 +570,7 @@ flowchart LR
 <!-- 4g. Topics -->
 <h3 id="topics">4.7 Research Topics</h3>
 
-<p>Research topics track ongoing investigations across sessions. Each topic has notes, linked sources, results, and linked Jira tickets. The Architect terminal automatically creates and updates topics as it works, providing persistent, scoped memory.</p>
+<p>Research topics track ongoing investigations across sessions. Each topic has notes, linked sources, results, and linked Jira tickets. Choose or create a topic before submitting research questions. The app saves prompts and replies to the selected topic.</p>
 
 <h4>Topic Lifecycle</h4>
 
@@ -670,21 +678,21 @@ stateDiagram-v2
 <!-- ============================================================ -->
 <h2 id="architect">6. Using the Architect Terminal</h2>
 
-<p>The Architect terminal is an embedded OpenAI Architect session on each partner page. It runs inside the generated skill directory, giving Claude full access to partner context &mdash; support exceptions, knowledge entries, release mappings, and learned documents.</p>
+<p>The Architect terminal on each partner page supports Codex CLI and Claude Code. Start a session from the generated partner context to use its support exceptions, knowledge entries, release mappings, and processed document references.</p>
 
 <h3>Starting a Session</h3>
 
 <div class="step">
   <div class="step-num">1</div>
   <div class="step-body">
-    <p>On the partner page, click <strong>Start Session</strong> in the Architect section. The terminal connects via WebSocket and launches OpenAI Architect with the partner's skill loaded.</p>
+    <p>On the partner page, choose an available provider and click <strong>Start Session</strong>. The terminal connects and loads the generated partner context.</p>
   </div>
 </div>
 
 <div class="step">
   <div class="step-num">2</div>
   <div class="step-body">
-    <p>Type prompts directly in the terminal. Claude has access to all partner reference files and can query the TPS REST API to create topics, add knowledge, and log interactions.</p>
+    <p>Type <code>work on &lt;topic&gt;</code> or <code>create a new topic called &lt;name&gt;</code> before asking a question. The app handles topic routing and interaction logging.</p>
   </div>
 </div>
 
@@ -702,7 +710,7 @@ stateDiagram-v2
 
 <h3>Automatic Topic Logging</h3>
 
-<p>When the Architect is working on a research topic, interactions are automatically logged to the topic's interaction log via lifecycle hooks. The partner page shows which topic is currently active. This provides persistent memory across sessions &mdash; when you resume a topic later, the Architect can review previous interactions and notes.</p>
+<p>When the Architect is working on a research topic, the app saves the session’s prompts and replies in the topic history. The partner page shows which topic is currently active. This provides persistent memory across sessions &mdash; when you resume a topic later, the Architect can review previous interactions and notes.</p>
 
 <h3>The Architect Can:</h3>
 <ul>
@@ -871,7 +879,7 @@ sudo systemctl enable --now tps</code></pre>
   <tbody>
     <tr>
       <td>Architect terminal won't start</td>
-      <td>Ensure OpenAI Architect CLI is installed and authenticated (<code>OPENAI_API_KEY configured</code>). Generate a skill first &mdash; the terminal requires a skill directory to exist.</td>
+      <td>Check that the selected CLI is installed and authenticated. Generate partner context before starting a session.</td>
     </tr>
     <tr>
       <td>"Skill outdated" badge shown</td>

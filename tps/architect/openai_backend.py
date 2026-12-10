@@ -5,7 +5,7 @@ import json
 import os
 
 from tps.architect.context import instructions
-from tps.architect.base import PromptHook, ResponseHook, TopicSelectionRequired
+from tps.architect.base import PromptHook, ResponseHook, PromptRejected
 
 
 def response_text(response) -> str:
@@ -64,7 +64,7 @@ class OpenAIBackend:
                     await on_response(text)
                 await websocket.send_text("\r\n\x1b[1;32mArchitect:\x1b[0m\r\n")
                 await websocket.send_text(text.replace("\n", "\r\n") + "\r\n\r\n> ")
-            except TopicSelectionRequired as exc:
+            except PromptRejected as exc:
                 await websocket.send_text(f"\r\n{exc}\r\n\r\n> ")
             except Exception as exc:
                 await websocket.send_text(f"\r\n\x1b[1;31mOpenAI request failed:\x1b[0m {exc}\r\n\r\n> ")

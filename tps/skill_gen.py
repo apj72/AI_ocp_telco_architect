@@ -32,7 +32,7 @@ def generate_skill(db: Database, partner_id: str,
     knowledge = db.list_knowledge(partner_id)
     non_negotiables = [{"fact": k["fact"], "detail": k["detail"]}
                        for k in knowledge if k["category"] == "non_negotiable"]
-    learned_docs = db.list_learned_docs(partner_id)
+    learned_docs = db.list_learned_docs_by_status(partner_id, "processed")
     doc_sources = db.list_doc_sources(partner_id)
 
     out_dir = (output_dir or _DEFAULT_OUTPUT) / f"{slug}-rds-expert"

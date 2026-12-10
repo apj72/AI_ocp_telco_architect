@@ -1125,6 +1125,8 @@ textarea { resize: vertical; font-family: var(--font-ui); }
 .queue-table { table-layout: fixed; width: 100%; }
 .queue-table th.resizable { overflow: hidden; text-overflow: ellipsis; }
 .queue-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.queue-actions .btn { max-width: 100%; white-space: normal; }
 .col-resize-handle {
   position: absolute; right: 0; top: 0; bottom: 0; width: 4px;
   cursor: col-resize; background: transparent;

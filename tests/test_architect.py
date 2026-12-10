@@ -94,3 +94,42 @@ def test_claude_stop_records_response_for_its_own_prompt(client):
         "create new topic called Audit": "First answer",
         "Follow up": "Second answer",
     }
+
+
+def test_document_processing_supplies_only_the_selected_approved_extract(client):
+    from pathlib import Path
+
+    from tps import app as app_module
+
+    db = app_module.db
+    partner = db.create_partner("Document review", "document-review")
+    foreign_partner = db.create_partner("Other partner", "other-partner")
+    extract = "Background information. " * 15 + "Approved fact beyond the queue preview."
+    approved = db.create_or_update_learned_doc(
+        partner["id"], None, "https://example.test/approved", "Approved", content_extract=extract,
+    )
+    backlog = db.create_or_update_learned_doc(
+        partner["id"], None, "https://example.test/backlog", "Backlog", content_extract="Unreviewed fact.",
+    )
+    foreign = db.create_or_update_learned_doc(
+        foreign_partner["id"], None, "https://example.test/foreign", "Foreign", content_extract="Other partner fact.",
+    )
+    for document in (approved, foreign):
+        db.update_learned_doc_status(document["id"], "approved")
+    path = client.post(f"/api/partners/{partner['id']}/generate").json()["path"]
+    assert not (Path(path) / "reference" / "partner-documents.md").exists()
+
+    hook = {"cwd": path, "session_id": str(uuid.uuid4())}
+    route = "/hooks/prompt-submit"
+    client.post(route, json={**hook, "prompt": "create new topic called Document review"}).raise_for_status()
+    for document in (backlog, foreign):
+        blocked = client.post(route, json={**hook, "prompt": f"Process approved document {document['id']}"}).json()
+        assert blocked["decision"] == "block"
+    result = client.post(route, json={**hook, "prompt": f"Process approved document {approved['id']}"}).json()
+    context = result["hookSpecificOutput"]["additionalContext"]
+    assert extract in context
+    assert approved["url"] in context
+    assert "Unreviewed fact." not in context
+    assert "Other partner fact." not in context
+    assert db.list_knowledge(partner["id"]) == []
+    assert [doc["id"] for doc in db.list_learned_docs_by_status(partner["id"], "approved")] == [approved["id"]]

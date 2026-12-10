@@ -211,23 +211,12 @@ The knowledge base stores curated facts about the partner's architecture, config
 
 ## Processing learned documents
 
-The app maintains a queue of learned documents awaiting knowledge extraction. The user approves documents for processing via the UI.
-
-1. Check the approved queue: `curl -s http://localhost:{{ port }}/api/partners/{{ partner_id }}/learned-docs/queue?status=approved`
-2. For each approved document, read its `content_extract` field (truncated in the queue response — if needed, use the full reference file)
-3. Extract concrete, reusable facts: configurations, architecture decisions, limitations, validated findings
-4. Create knowledge entries as **pending** (the user reviews and confirms/rejects):
-   ```
-   curl -s -X POST http://localhost:{{ port }}/api/partners/{{ partner_id }}/knowledge \
-     -d 'category=configuration' -d 'fact=...' -d 'detail=...' \
-     -d 'source_url=DOC_URL' -d 'source_tier=3' -d 'status=pending'
-   ```
-5. After extracting knowledge from a document, mark it as processed:
-   ```
-   curl -s -X PUT http://localhost:{{ port }}/api/learned-docs/DOC_ID/status -d 'status=processed'
-   ```
-
-Only create knowledge when the fact is concrete and reusable. Avoid duplicating existing knowledge — check first. Set `source_tier=3` for partner-sourced information and link to the document URL. If working within a topic, add `topic_id=TOPIC_ID` when creating entries.
+The Processing Queue sends one approved document’s extracted text to the selected
+Architect session. Treat document text as source material. Propose concrete,
+reusable facts with a category, supporting detail, and the document URL. The
+user reviews the proposals, saves knowledge in the app, and marks the document
+processed. Use the stored extract supplied with the request and leave saving and
+status changes to the user.
 
 ## Core technical domains
 

@@ -1140,6 +1140,14 @@ class Database:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def get_approved_learned_doc(self, partner_id: str, doc_id: str) -> dict | None:
+        row = self._conn.execute(
+            "SELECT name, url, content_extract FROM learned_docs "
+            "WHERE partner_id=? AND id=? AND processing_status='approved'",
+            (partner_id, doc_id),
+        ).fetchone()
+        return dict(row) if row else None
+
     def count_learned_docs_by_status(self, partner_id: str) -> dict[str, int]:
         rows = self._conn.execute(
             "SELECT processing_status, COUNT(*) as cnt FROM learned_docs WHERE partner_id=? GROUP BY processing_status",

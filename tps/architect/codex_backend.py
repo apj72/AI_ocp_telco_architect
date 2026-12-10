@@ -7,7 +7,7 @@ import os
 import shutil
 import signal
 
-from tps.architect.base import PromptHook, ResponseHook, TopicSelectionRequired
+from tps.architect.base import PromptHook, ResponseHook, PromptRejected
 from tps.architect.context import instructions
 from tps.architect.openai_backend import _serve_line_input
 
@@ -72,7 +72,7 @@ class CodexBackend:
                 if on_response:
                     await on_response(text)
                 await websocket.send_text("\r\nArchitect:\r\n" + text.replace("\n", "\r\n"))
-            except TopicSelectionRequired as exc:
+            except PromptRejected as exc:
                 await websocket.send_text(f"\r\n{exc}\r\n")
             except (OSError, RuntimeError, ValueError, asyncio.TimeoutError):
                 # Raw CLI diagnostics can include credentials or partner prompt content.
