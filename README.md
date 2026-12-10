@@ -132,7 +132,7 @@ export AI_ARCHITECT_SECRET=your-password-here
 ./scripts/start.sh
 ```
 
-All routes redirect to `/login` until authenticated. The WebSocket terminal returns 403 for unauthenticated requests. Unset means no auth (local dev only).
+Protected pages redirect to `/login`. The Architect WebSocket requires the login cookie and checks the browser's origin. Embedded Claude Code receives a separate token for its audit callbacks. Regenerate existing partner context so Claude picks up the updated callback settings.
 
 ### Encryption at Rest
 
@@ -186,10 +186,26 @@ Each deployment is single-user. No data sharing between partners or users. The S
 ### Docker / Podman
 
 ```bash
-docker-compose up -d
+docker compose up --build -d
+docker compose exec architect codex login --device-auth
+docker compose exec architect claude auth login
 ```
 
-The container runs as a non-root user (`tps`), exposes port 8000, and persists data to a `/data` volume. Set `AI_ARCHITECT_SECRET` and `AI_ARCHITECT_MASTER_KEY` via environment variables.
+Use `podman compose` in place of `docker compose` when using Podman. Open
+`http://localhost:8871` on the host. The image runs Uvicorn in the foreground
+as a non-root user and includes both CLIs. Sign in to the provider you intend
+to use. The named `/data` volume keeps the SQLite database, backups, generated
+context, workspace and CLI sign-ins across container recreation.
+
+Codex's read-only command sandbox needs Bubblewrap. Some rootless container
+runtimes deny its `devpts` mount, which prevents sandboxed commands. For that
+runtime, run Codex from the local installation or select Claude Code in the
+container. [Upstream Codex issue](https://github.com/openai/codex/issues/33065)
+
+Set `AI_ARCHITECT_SECRET` and `AI_ARCHITECT_MASTER_KEY` in the environment or
+a local Compose `.env` file. Use a new deployment volume or restore an app
+backup when moving from a local checkout. Interactive browser capture of
+SharePoint credentials requires a desktop and runs from the local installation.
 
 ### Systemd
 
@@ -207,6 +223,8 @@ sudo systemctl enable --now ai-ocp-telco-architect
 | `AI_ARCHITECT_MASTER_KEY` | Fernet key for encrypting credentials at rest | _(none — plaintext)_ |
 | `AI_ARCHITECT_HOST` | Bind address | `127.0.0.1` |
 | `AI_ARCHITECT_PORT` | Listen port | `8871` |
+| `AI_ARCHITECT_DATA` | SQLite and backup directory | `data` |
+| `AI_ARCHITECT_OUTPUT` | Default directory for generated context | `output` |
 | `AI_ARCHITECT_WORKSPACE` | Working directory for topics and research | `work/workspace` |
 
 ## Project Structure

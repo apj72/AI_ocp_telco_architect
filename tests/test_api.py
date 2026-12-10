@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 from tps.db import Database
 
 
@@ -139,3 +140,31 @@ def test_login_sets_cookie(tmp_path, monkeypatch):
     r = client.post("/login", data={"secret": "hunter2"})
     assert r.status_code == 303
     assert "tps_auth" in r.cookies
+
+
+def test_architect_websocket_requires_login_and_same_origin(client, monkeypatch):
+    from tps import app as app_module
+
+    partner = app_module.db.create_partner("Protected Architect", "protected-architect")
+    monkeypatch.setattr(app_module, "_SECRET", "test-password")
+    path = f"/ws/terminal/{partner['id']}"
+    for origin, authenticated in (("http://testserver", False), ("http://other.example", True)):
+        if authenticated:
+            client.post("/login", data={"secret": "test-password"})
+        with pytest.raises(WebSocketDisconnect) as rejected:
+            with client.websocket_connect(path, headers={"origin": origin}):
+                pytest.fail("WebSocket accepted an unauthorized connection")
+        assert rejected.value.code == 1008
+
+    with client.websocket_connect(path, headers={"origin": "http://testserver"}) as ws:
+        assert "Skill not generated yet" in ws.receive_text()
+
+
+def test_claude_token_authenticates_hooks_only(client, monkeypatch):
+    from tps import app as app_module
+
+    monkeypatch.setattr(app_module, "_SECRET", "test-password")
+    assert client.post("/hooks/session-start", json={}).status_code == 403
+    headers = {"X-Architect-Hook-Token": app_module.CLAUDE_HOOK_TOKEN}
+    assert client.post("/hooks/session-start", headers=headers, json={}).status_code == 200
+    assert client.get("/", headers=headers, follow_redirects=False).status_code == 307

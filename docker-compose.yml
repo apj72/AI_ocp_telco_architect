@@ -7,9 +7,20 @@ services:
     volumes:
       - architect_data:/data
     environment:
-      AI_ARCHITECT_WORKSPACE: /data
-      # AI_ARCHITECT_SECRET: changeme
-      # AI_ARCHITECT_MASTER_KEY: (generate with: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+      - AI_PROVIDER
+      - AI_ARCHITECT_SECRET
+      - AI_ARCHITECT_MASTER_KEY
+      - CODEX_MODEL
+      - CLAUDE_MODEL
+      - ANTHROPIC_API_KEY
+      - ANTHROPIC_BASE_URL
+      - OPENAI_API_KEY
+      - OPENAI_BASE_URL
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
 
 volumes:

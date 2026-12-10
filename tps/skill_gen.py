@@ -105,10 +105,18 @@ def generate_skill(db: Database, partner_id: str,
     hook_base = f"http://localhost:{ctx['port']}/hooks"
     hook_cfg = {
         "hooks": {
-            "SessionStart": [{"hooks": [{"type": "http", "url": f"{hook_base}/session-start"}]}],
-            "UserPromptSubmit": [{"hooks": [{"type": "http", "url": f"{hook_base}/prompt-submit"}]}],
-            "Stop": [{"hooks": [{"type": "http", "url": f"{hook_base}/stop"}]}],
-            "SessionEnd": [{"hooks": [{"type": "http", "url": f"{hook_base}/session-end"}]}],
+            event: [{"hooks": [{
+                "type": "http",
+                "url": f"{hook_base}/{endpoint}",
+                "headers": {"X-Architect-Hook-Token": "$AI_ARCHITECT_HOOK_TOKEN"},
+                "allowedEnvVars": ["AI_ARCHITECT_HOOK_TOKEN"],
+            }]}]
+            for event, endpoint in (
+                ("SessionStart", "session-start"),
+                ("UserPromptSubmit", "prompt-submit"),
+                ("Stop", "stop"),
+                ("SessionEnd", "session-end"),
+            )
         }
     }
     claude_dir = out_dir / ".claude"

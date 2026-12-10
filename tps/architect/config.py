@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
 from dataclasses import dataclass
 
 
 SUPPORTED_PROVIDERS = ("codex", "claude", "openai")
+CLAUDE_HOOK_TOKEN = secrets.token_urlsafe(32)
 
 
 @dataclass(frozen=True)

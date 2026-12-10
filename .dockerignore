@@ -1,0 +1,14 @@
+*
+!Dockerfile
+!requirements.txt
+!requirements-core.txt
+!tps/
+!tps/**
+!templates/
+!templates/**
+!static/
+!static/**
+!skill-base/
+!skill-base/**
+**/__pycache__/
+**/*.pyc

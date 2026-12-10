@@ -12,6 +12,7 @@ import subprocess
 import termios
 
 from tps.architect.base import PromptHook, ResponseHook
+from tps.architect.config import CLAUDE_HOOK_TOKEN
 
 
 class ClaudeBackend:
@@ -34,10 +35,13 @@ class ClaudeBackend:
             args += ["--session-id", session_id]
         if model:
             args += ["--model", model]
+        env = {**os.environ, "TERM": "xterm-256color", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": "1",
+               "AI_ARCHITECT_HOOK_TOKEN": CLAUDE_HOOK_TOKEN}
+        env.pop("AI_ARCHITECT_SECRET", None)
         proc = subprocess.Popen(
             args, stdin=slave_fd, stdout=slave_fd, stderr=slave_fd,
             cwd=cwd, preexec_fn=os.setsid,
-            env={**os.environ, "TERM": "xterm-256color", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": "1"},
+            env=env,
         )
         os.close(slave_fd)
         flags = fcntl.fcntl(master_fd, fcntl.F_GETFL)

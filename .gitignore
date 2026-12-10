@@ -12,3 +12,4 @@ work/
 PLAN*.md
 *_bootstrap.py
 .claude/
+.env

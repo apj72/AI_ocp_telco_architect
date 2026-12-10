@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hmac
 import os
 import re
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
@@ -23,14 +25,14 @@ from tps.doc_browse import browse_doc_source
 from tps.research import fetch_and_extract
 from tps.skill_gen import generate_skill
 from tps.terminal import terminal_handler
-from tps.architect.config import ArchitectConfig, provider_catalog
+from tps.architect.config import ArchitectConfig, CLAUDE_HOOK_TOKEN, provider_catalog
 from tps.topic_router import route_prompt, _derive_title, _recent_open_topics
 
 _ROOT = Path(__file__).resolve().parent.parent
-_DATA = _ROOT / "data"
+_DATA = Path(os.environ.get("AI_ARCHITECT_DATA", _ROOT / "data"))
 _TEMPLATES = _ROOT / "templates"
 _STATIC = _ROOT / "static"
-_DEFAULT_OUTPUT = _ROOT / "output"
+_DEFAULT_OUTPUT = Path(os.environ.get("AI_ARCHITECT_OUTPUT", _ROOT / "output"))
 _WORKSPACE = Path(os.environ.get("AI_ARCHITECT_WORKSPACE", _ROOT / "work" / "workspace"))
 _BACKUP_DIR = _DATA / "backups"
 
@@ -42,6 +44,11 @@ _SESSION_CLOSED = "[session ended before response completed]"
 
 _SECRET = os.environ.get("AI_ARCHITECT_SECRET", "")
 _AUTH_EXEMPT = {"/login", "/health"}
+_CLAUDE_HOOK_PATHS = {"/hooks/session-start", "/hooks/prompt-submit", "/hooks/stop", "/hooks/session-end"}
+
+
+def _valid_password(value: str) -> bool:
+    return bool(_SECRET) and hmac.compare_digest(value.encode(), _SECRET.encode())
 
 
 def _output_dir() -> Path:
@@ -76,11 +83,14 @@ async def auth_guard(request: Request, call_next):
     path = request.url.path
     if path in _AUTH_EXEMPT or path.startswith("/static/"):
         return await call_next(request)
-    if request.cookies.get("tps_auth") != _SECRET:
-        if request.headers.get("upgrade", "").lower() == "websocket":
-            return Response(status_code=403)
-        return RedirectResponse("/login")
-    return await call_next(request)
+    if _valid_password(request.cookies.get("tps_auth", "")):
+        return await call_next(request)
+    if request.method == "POST" and path in _CLAUDE_HOOK_PATHS:
+        token = request.headers.get("x-architect-hook-token", "")
+        if hmac.compare_digest(token.encode(), CLAUDE_HOOK_TOKEN.encode()):
+            return await call_next(request)
+        return Response(status_code=403)
+    return RedirectResponse("/login")
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -90,7 +100,7 @@ def login_page(request: Request) -> HTMLResponse:
 
 @app.post("/login")
 async def login_submit(request: Request, secret: str = Form(...)) -> Response:
-    if not _SECRET or secret != _SECRET:
+    if not _valid_password(secret):
         return templates.TemplateResponse(request, "login.html", {"error": "Invalid password"}, status_code=401)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie("tps_auth", secret, httponly=True, samesite="strict")
@@ -222,6 +232,21 @@ def topic_standalone(request: Request, slug: str, tid: str) -> HTMLResponse:
 
 @app.websocket("/ws/terminal/{pid}")
 async def terminal_ws(websocket: WebSocket, pid: str):
+    origin = websocket.headers.get("origin")
+    if origin is not None:
+        try:
+            parsed_origin = urlsplit(origin)
+        except ValueError:
+            await websocket.close(code=1008)
+            return
+        expected_scheme = "https" if websocket.url.scheme == "wss" else "http"
+        if (parsed_origin.scheme != expected_scheme or
+                parsed_origin.netloc.lower() != websocket.headers.get("host", "").lower()):
+            await websocket.close(code=1008)
+            return
+    if _SECRET and not _valid_password(websocket.cookies.get("tps_auth", "")):
+        await websocket.close(code=1008)
+        return
     partner = db.get_partner(pid)
     if not partner:
         await websocket.close(code=4004, reason="Partner not found")
